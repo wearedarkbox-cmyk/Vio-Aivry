@@ -6,6 +6,7 @@ const DATA_DIR = path.join(__dirname, '..', 'data')
 const CONFIG_FILE = path.join(DATA_DIR, 'email-config.json')
 const BROADCASTS_FILE = path.join(DATA_DIR, 'email-broadcasts.json')
 const HISTORY_FILE = path.join(DATA_DIR, 'email-history.json')
+const CONVERSATIONS_FILE = path.join(DATA_DIR, 'email-conversations.json')
 
 // Ensure data directory exists
 if (!fs.existsSync(DATA_DIR)) {
@@ -29,6 +30,7 @@ if (!fs.existsSync(DATA_DIR)) {
 class EmailService {
   constructor() {
     this.history = this.loadHistory()
+    this.conversations = this.loadConversations()
   }
 
   loadCustomConfig() {
@@ -666,8 +668,307 @@ Respond ONLY with valid JSON.`
     }
   }
 
+  
+  loadConversations() {
+    try {
+      if (fs.existsSync(CONVERSATIONS_FILE)) {
+        const data = JSON.parse(fs.readFileSync(CONVERSATIONS_FILE, 'utf8'))
+        if (Array.isArray(data) && data.length > 0) return data
+      }
+    } catch (e) {
+      console.warn('[EmailService] Error loading conversations:', e.message)
+    }
+
+    const defaultSeed = [
+      {
+        id: 'conv_sarah_jenkins',
+        contact: {
+          name: 'Sarah Jenkins',
+          email: 'sarah.jenkins@acmecorp.com',
+          company: 'Acme Corporation',
+          avatar: 'SJ'
+        },
+        subject: 'Inquiry about Vio Enterprise Pricing & Integrations',
+        channel: 'email',
+        status: 'open',
+        aiAutoReplyDisabled: false,
+        assignedAgent: null,
+        unread: false,
+        createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
+        lastMessageAt: new Date(Date.now() - 3600000 * 1.8).toISOString(),
+        summary: {
+          summary: 'Sarah is inquiring about enterprise pricing tiers, WhatsApp API message limits, and CRM webhook integrations for Acme Corp.',
+          intent: 'Pricing & Enterprise Sales',
+          sentiment: 'High Intent / Positive',
+          actionItems: [
+            'Send custom enterprise quote for 50+ seats',
+            'Provide WhatsApp Cloud API integration documentation',
+            'Offer scheduled product demo call with sales engineer'
+          ],
+          suggestedReply: 'Thank you for reaching out, Sarah! Our enterprise tier starts at $499/mo for up to 50 seats with full webhook automation.'
+        },
+        messages: [
+          {
+            id: 'msg_sj_1',
+            sender_type: 'customer',
+            from: 'Sarah Jenkins <sarah.jenkins@acmecorp.com>',
+            to: 'support@vio.aivry.in',
+            subject: 'Inquiry about Vio Enterprise Pricing & Integrations',
+            body: 'Hello Vio Team,\n\nWe are looking to migrate our customer communications to Vio CRM. Could you share your enterprise pricing plans for a team of 45 agents, and confirm if your WhatsApp and Email multi-channel broadcasts support custom webhooks?\n\nLooking forward to hearing from you,\nSarah Jenkins\nDirector of Operations, Acme Corp',
+            sentAt: new Date(Date.now() - 3600000 * 2).toISOString(),
+            status: 'received'
+          },
+          {
+            id: 'msg_sj_2',
+            sender_type: 'ai',
+            from: 'Vio AI Assistant <support@vio.aivry.in>',
+            to: 'sarah.jenkins@acmecorp.com',
+            subject: 'Re: Inquiry about Vio Enterprise Pricing & Integrations',
+            body: 'Hi Sarah,\n\nThank you for reaching out to Vio CRM! We would love to support Acme Corp\'s multi-channel communications.\n\nOur Enterprise tier supports unlimited agent seats, high-throughput WhatsApp Cloud API messaging, and native transactional email with full webhook delivery.\n\nCould you let us know your estimated monthly message volume so we can prepare a tailored proposal for your team?\n\nWarm regards,\nVio AI Support Assistant',
+            sentAt: new Date(Date.now() - 3600000 * 1.8).toISOString(),
+            status: 'sent'
+          }
+        ]
+      },
+      {
+        id: 'conv_michael_chang',
+        contact: {
+          name: 'Michael Chang',
+          email: 'm.chang@techflow.io',
+          company: 'TechFlow Systems',
+          avatar: 'MC'
+        },
+        subject: 'Urgent: Webhook delivery failure on endpoint',
+        channel: 'email',
+        status: 'open',
+        aiAutoReplyDisabled: true,
+        assignedAgent: 'Support Lead',
+        takenOverAt: new Date(Date.now() - 1800000).toISOString(),
+        unread: false,
+        createdAt: new Date(Date.now() - 3600000 * 5).toISOString(),
+        lastMessageAt: new Date(Date.now() - 1200000).toISOString(),
+        summary: {
+          summary: 'Michael reported webhook 500 errors on their production endpoint. A human agent took over to debug server payloads.',
+          intent: 'Technical Support & Incident',
+          sentiment: 'Urgent',
+          actionItems: [
+            'Inspect webhook payload logs for techflow.io endpoint',
+            'Verify SSL handshake and timeout configuration',
+            'Send curl reproduction command'
+          ],
+          suggestedReply: 'We have updated your webhook timeout to 15s and verified retry delivery.'
+        },
+        messages: [
+          {
+            id: 'msg_mc_1',
+            sender_type: 'customer',
+            from: 'Michael Chang <m.chang@techflow.io>',
+            to: 'support@vio.aivry.in',
+            subject: 'Urgent: Webhook delivery failure on endpoint',
+            body: 'Hi support,\n\nOur server started receiving 500 responses on our incoming webhook endpoint about 30 minutes ago. Can someone please look into this right away?',
+            sentAt: new Date(Date.now() - 3600000 * 5).toISOString(),
+            status: 'received'
+          },
+          {
+            id: 'msg_mc_2',
+            sender_type: 'agent',
+            from: 'Support Lead <support@vio.aivry.in>',
+            to: 'm.chang@techflow.io',
+            subject: 'Re: Urgent: Webhook delivery failure on endpoint',
+            body: 'Hi Michael,\n\nI have taken over this ticket directly. I inspected the delivery logs and found that the endpoint was returning a 301 redirect before erroring. We updated the destination URL without trailing slash and confirmed successful delivery on the last 4 retries.\n\nPlease check your server logs and let me know if everything is running smoothly.',
+            sentAt: new Date(Date.now() - 1200000).toISOString(),
+            status: 'sent'
+          }
+        ]
+      },
+      {
+        id: 'conv_elena_rostova',
+        contact: {
+          name: 'Elena Rostova',
+          email: 'elena@designhub.co',
+          company: 'DesignHub Studio',
+          avatar: 'ER'
+        },
+        subject: 'Scheduling a product demo for next Tuesday',
+        channel: 'email',
+        status: 'open',
+        aiAutoReplyDisabled: false,
+        assignedAgent: null,
+        unread: true,
+        createdAt: new Date(Date.now() - 3600000 * 1).toISOString(),
+        lastMessageAt: new Date(Date.now() - 3600000 * 0.9).toISOString(),
+        summary: {
+          summary: 'Elena requested a 30-minute demonstration of Vio CRM for her design agency.',
+          intent: 'Product Demo Scheduling',
+          sentiment: 'Enthusiastic',
+          actionItems: [
+            'Send calendar booking link for Tuesday 2 PM',
+            'Prepare demo highlights: templates, AI auto-replies, and broadcasts'
+          ],
+          suggestedReply: 'We would love to show you around! How about Tuesday at 2:00 PM EST?'
+        },
+        messages: [
+          {
+            id: 'msg_er_1',
+            sender_type: 'customer',
+            from: 'Elena Rostova <elena@designhub.co>',
+            to: 'support@vio.aivry.in',
+            subject: 'Scheduling a product demo for next Tuesday',
+            body: 'Good morning,\n\nOur team is interested in testing Vio CRM for both client newsletters and automated support replies. Is someone available next Tuesday afternoon for a quick 30-minute demo?\n\nThank you,\nElena',
+            sentAt: new Date(Date.now() - 3600000 * 1).toISOString(),
+            status: 'received'
+          },
+          {
+            id: 'msg_er_2',
+            sender_type: 'ai',
+            from: 'Vio AI Assistant <support@vio.aivry.in>',
+            to: 'elena@designhub.co',
+            subject: 'Re: Scheduling a product demo for next Tuesday',
+            body: 'Hello Elena,\n\nWe would be thrilled to show you and the DesignHub team around Vio CRM!\n\nTuesday afternoon works great for us. Would 2:00 PM or 3:30 PM EST work better for your schedule? Alternatively, feel free to pick any slot that fits your team.\n\nBest regards,\nVio AI Assistant',
+            sentAt: new Date(Date.now() - 3600000 * 0.9).toISOString(),
+            status: 'sent'
+          }
+        ]
+      }
+    ]
+
+    try {
+      fs.writeFileSync(CONVERSATIONS_FILE, JSON.stringify(defaultSeed, null, 2), 'utf8')
+    } catch (e) {}
+
+    return defaultSeed
+  }
+
+  saveConversations() {
+    try {
+      fs.writeFileSync(CONVERSATIONS_FILE, JSON.stringify(this.conversations, null, 2), 'utf8')
+    } catch (e) {
+      console.warn('[EmailService] Error saving conversations:', e.message)
+    }
+  }
+
+  getConversations() {
+    return [...this.conversations].sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0))
+  }
+
+  getConversation(id) {
+    return this.conversations.find(c => c.id === id) || null
+  }
+
+  takeoverConversation(id, { paused, agentName }) {
+    const conv = this.getConversation(id)
+    if (!conv) throw new Error(`Conversation not found: ${id}`)
+
+    conv.aiAutoReplyDisabled = !!paused
+    if (paused) {
+      conv.assignedAgent = agentName || 'Human Agent'
+      conv.takenOverAt = new Date().toISOString()
+      console.log(`[EmailService] Conversation ${id} TAKEN OVER by ${conv.assignedAgent}. AI auto-reply is PAUSED.`)
+    } else {
+      conv.assignedAgent = null
+      conv.takenOverAt = null
+      console.log(`[EmailService] Conversation ${id} HANDED BACK to AI.`)
+    }
+
+    this.saveConversations()
+    return conv
+  }
+
+  async replyToConversation(id, { text, html, agentName }) {
+    const conv = this.getConversation(id)
+    if (!conv) throw new Error(`Conversation not found: ${id}`)
+
+    if (!text && !html) throw new Error('Message text or html is required')
+
+    const toEmail = conv.contact.email
+    const subject = conv.subject.toLowerCase().startsWith('re:') ? conv.subject : `Re: ${conv.subject}`
+    const sender = agentName || conv.assignedAgent || 'Support Agent'
+
+    console.log(`[EmailService] Agent ${sender} replying to ${toEmail} in thread ${id}`)
+
+    let sendResult = { messageId: 'simulated_' + Date.now() }
+    try {
+      sendResult = await this.sendEmail({
+        to: toEmail,
+        subject,
+        text: text || '',
+        html: html || `<p>${(text || '').replace(/\n/g, '<br/>')}</p>`
+      })
+    } catch (err) {
+      console.warn('[EmailService] Provider dispatch warning (proceeding to log message):', err.message)
+    }
+
+    const newMsg = {
+      id: 'msg_agent_' + Date.now(),
+      sender_type: 'agent',
+      from: `${sender} <${this.getConfig().smtpFrom}>`,
+      to: toEmail,
+      subject,
+      body: text || '',
+      html: html || null,
+      sentAt: new Date().toISOString(),
+      status: 'sent',
+      providerResult: sendResult
+    }
+
+    conv.messages.push(newMsg)
+    conv.lastMessageAt = newMsg.sentAt
+    conv.unread = false
+    conv.aiAutoReplyDisabled = true // Keep in agent control
+    conv.assignedAgent = sender
+
+    this.saveConversations()
+
+    return {
+      success: true,
+      message: newMsg,
+      conversation: conv
+    }
+  }
+
+  async generateDraftReply(id, customPrompt = '') {
+    const conv = this.getConversation(id)
+    if (!conv) throw new Error(`Conversation not found: ${id}`)
+
+    const lastCustomerMsg = [...conv.messages].reverse().find(m => m.sender_type === 'customer')
+    const customerText = lastCustomerMsg ? lastCustomerMsg.body : (conv.messages[0]?.body || '')
+
+    const draft = await this.generateAIReply({
+      from: conv.contact.email,
+      subject: conv.subject,
+      body: customerText,
+      config: this.getConfig()
+    })
+
+    return { draft }
+  }
+
+  async simulateInboundEmail({ from, name, subject, body }) {
+    const fromAddr = from || 'customer@example.com'
+    const fullFrom = name ? `${name} <${fromAddr}>` : fromAddr
+    return await this.processIncomingEmail({
+      from: fullFrom,
+      to: 'support@vio.aivry.in',
+      subject: subject || 'Test Inbound Inquiry',
+      text: body || 'Hi, I am testing the email AI conversation system!',
+      provider: 'simulation'
+    })
+  }
+
+  deleteConversation(id) {
+    const idx = this.conversations.findIndex(c => c.id === id)
+    if (idx !== -1) {
+      this.conversations.splice(idx, 1)
+      this.saveConversations()
+      return true
+    }
+    return false
+  }
+
+
   /**
-   * Main processor for incoming emails from webhooks
+   * Main processor for incoming emails from webhooks or simulation
+   * Fully integrates into Conversations thread and respects Agent Takeover!
    */
   async processIncomingEmail({ from, to, subject, text, html, messageId, provider = 'webhook' }) {
     console.log(`\n========================================`)
@@ -677,74 +978,157 @@ Respond ONLY with valid JSON.`
     console.log(`========================================\n`)
 
     const config = this.getConfig()
-    const emailRecord = {
-      id: 'email_' + Date.now(),
-      from,
-      to,
-      subject,
-      body: text || html || '',
-      receivedAt: new Date().toISOString(),
-      provider,
-      messageId
+    const emailBody = text || html || ''
+
+    // Clean sender email and name
+    const emailMatch = from.match(/<([^>]+)>/)
+    const cleanEmail = (emailMatch ? emailMatch[1] : from).trim().toLowerCase()
+    const senderName = from.includes('<') ? from.split('<')[0].replace(/"/g, '').trim() : from.split('@')[0]
+
+    // 1. Find or create conversation thread
+    let conv = this.conversations.find(c => c.contact && c.contact.email.toLowerCase() === cleanEmail)
+    const isNewThread = !conv
+
+    if (!conv) {
+      conv = {
+        id: 'conv_' + Date.now(),
+        contact: {
+          name: senderName || 'Customer',
+          email: cleanEmail,
+          avatar: (senderName || cleanEmail).slice(0, 2).toUpperCase()
+        },
+        subject: subject || '(No Subject)',
+        channel: 'email',
+        status: 'open',
+        aiAutoReplyDisabled: false,
+        assignedAgent: null,
+        unread: true,
+        createdAt: new Date().toISOString(),
+        lastMessageAt: new Date().toISOString(),
+        messages: []
+      }
+      this.conversations.unshift(conv)
     }
 
-    // Generate Communication Summary
+    // 2. Append Customer Message
+    const customerMsg = {
+      id: 'msg_in_' + Date.now(),
+      sender_type: 'customer',
+      from,
+      to: to || 'support@vio.aivry.in',
+      subject: subject || conv.subject,
+      body: emailBody,
+      sentAt: new Date().toISOString(),
+      status: 'received',
+      providerMessageId: messageId
+    }
+
+    conv.messages.push(customerMsg)
+    conv.lastMessageAt = customerMsg.sentAt
+    conv.unread = true
+
+    // 3. Generate Communication Summary
     let summaryData = null
     try {
       summaryData = await this.generateCommunicationSummary({
-        emailText: emailRecord.body,
+        emailText: emailBody,
         from,
-        subject,
-        history: this.history.filter(h => h.from === from).slice(0, 3)
+        subject: subject || conv.subject,
+        history: conv.messages.slice(-4)
       })
-      emailRecord.summary = summaryData
+      conv.summary = summaryData
     } catch (e) {
       console.warn('[EmailService] Could not generate summary:', e.message)
     }
 
-    this.history.unshift(emailRecord)
+    // Also update history list
+    const historyRecord = {
+      id: customerMsg.id,
+      from,
+      to,
+      subject,
+      body: emailBody,
+      receivedAt: customerMsg.sentAt,
+      provider,
+      messageId,
+      summary: summaryData
+    }
+    this.history.unshift(historyRecord)
     if (this.history.length > 100) this.history.pop()
     this.saveHistory()
 
+    // 4. CHECK TAKEOVER: If human agent has taken over, DO NOT AUTO-REPLY!
+    if (conv.aiAutoReplyDisabled) {
+      console.log(`[EmailService] AI Auto-Reply SKIPPED: Conversation "${conv.id}" is taken over by ${conv.assignedAgent || 'human agent'}.`)
+      this.saveConversations()
+      return {
+        status: 'success',
+        conversation: conv,
+        autoReplySent: false,
+        reason: 'taken_over_by_agent',
+        summary: summaryData,
+        message: 'Message delivered to thread. AI Auto-Reply skipped because conversation is taken over by an agent.'
+      }
+    }
+
+    // 5. If AI Auto-Reply is enabled and NOT taken over:
     let aiReplyText = null
     let autoReplyResult = null
 
     if (config.aiEnabled) {
-      console.log('[EmailService] Triggering AI Auto-Reply generator...')
+      console.log('[EmailService] AI Auto-Reply active: generating response...')
       aiReplyText = await this.generateAIReply({
-        from,
-        subject,
-        body: text || html || '',
+        from: cleanEmail,
+        subject: subject || conv.subject,
+        body: emailBody,
         config
       })
 
       try {
-        const replySubject = subject.toLowerCase().startsWith('re:') ? subject : `Re: ${subject}`
+        const replySubject = (subject || conv.subject).toLowerCase().startsWith('re:') ? (subject || conv.subject) : `Re: ${subject || conv.subject}`
         autoReplyResult = await this.sendEmail({
-          to: from,
+          to: cleanEmail,
           subject: replySubject,
           text: aiReplyText,
           html: `<p>${aiReplyText.replace(/\n/g, '<br/>')}</p>`,
           inReplyTo: messageId
         })
-        emailRecord.aiReplySent = true
-        emailRecord.aiReplyText = aiReplyText
-        console.log('[EmailService] Auto-Reply successfully dispatched!')
+
+        const aiMsg = {
+          id: 'msg_ai_' + (Date.now() + 1),
+          sender_type: 'ai',
+          from: config.smtpFrom || 'Vio AI Assistant <support@vio.aivry.in>',
+          to: cleanEmail,
+          subject: replySubject,
+          body: aiReplyText,
+          sentAt: new Date().toISOString(),
+          status: 'sent',
+          providerResult: autoReplyResult
+        }
+
+        conv.messages.push(aiMsg)
+        conv.lastMessageAt = aiMsg.sentAt
+        historyRecord.aiReplySent = true
+        historyRecord.aiReplyText = aiReplyText
+        console.log('[EmailService] Auto-Reply successfully dispatched and saved to conversation!')
       } catch (err) {
         console.error('[EmailService] Failed to dispatch auto-reply:', err.message)
         autoReplyResult = { error: err.message }
       }
     }
 
+    this.saveConversations()
+
     return {
       status: 'success',
-      emailId: emailRecord.id,
+      conversation: conv,
       autoReplySent: !!autoReplyResult && !autoReplyResult.error,
       aiReply: aiReplyText,
       summary: summaryData,
       autoReplyResult
     }
   }
+
 }
 
 module.exports = new EmailService()

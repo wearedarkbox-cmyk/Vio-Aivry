@@ -32,6 +32,11 @@
     if (path === '/broadcasts' || path.startsWith('/broadcasts/')) {
       initBroadcastsEmailHub();
     }
+
+    // 4. /inbox: Unified WhatsApp & Email Channel switcher
+    if (path === '/inbox' || path.startsWith('/inbox/')) {
+      initInboxChannelSwitcher();
+    }
   }
 
   // Initial and route transitions
@@ -124,6 +129,37 @@
         }
       }, true);
     }
+  }
+
+
+  // -------------------------------------------------------------
+  // Feature 0: Unified /inbox Channel Switcher
+  // -------------------------------------------------------------
+  function initInboxChannelSwitcher() {
+    if (document.getElementById('inbox-channel-switcher')) return;
+
+    const mainContainer = document.querySelector('main');
+    if (!mainContainer) return;
+
+    const switcher = document.createElement('div');
+    switcher.id = 'inbox-channel-switcher';
+    switcher.className = 'mb-4 flex items-center gap-2 rounded-2xl border border-border bg-card p-1.5 shadow-xs max-w-sm';
+    switcher.innerHTML = `
+      <button id="inbox-btn-wa" type="button" class="flex-1 flex items-center justify-center gap-2 rounded-xl py-1.5 px-3 text-xs font-semibold bg-primary text-primary-foreground shadow-sm transition-all">
+        <svg class="size-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.04 14.69 2 12.04 2Z"/></svg>
+        WhatsApp Chat
+      </button>
+      <button id="inbox-btn-email" type="button" class="flex-1 flex items-center justify-center gap-2 rounded-xl py-1.5 px-3 text-xs font-medium text-muted-foreground hover:bg-muted transition-all">
+        ${MAIL_ICON}
+        Email Chat
+      </button>
+    `;
+
+    switcher.querySelector('#inbox-btn-email')?.addEventListener('click', () => {
+      window.location.href = '/broadcasts?channel=email';
+    });
+
+    mainContainer.insertBefore(switcher, mainContainer.firstChild);
   }
 
   // -------------------------------------------------------------
@@ -706,18 +742,24 @@
         </div>
       </div>
 
-      <!-- Navigation Tabs: Past Campaigns vs. Communication Summaries -->
+      <!-- Navigation Tabs: Email Chat & Live Inbox vs Past Campaigns vs Communication Summaries -->
       <div class="flex border-b border-border gap-6">
-        <button id="tab-btn-campaigns" type="button" class="border-b-2 border-primary pb-3 text-sm font-semibold text-foreground">
-          Campaign History
+        <button id="tab-btn-chat" type="button" class="border-b-2 border-primary pb-3 text-sm font-semibold text-foreground flex items-center gap-2">
+          <span>💬</span> Email Chat &amp; Live Inbox
         </button>
-        <button id="tab-btn-summaries" type="button" class="border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground">
-          Customer Communications &amp; AI Summaries
+        <button id="tab-btn-campaigns" type="button" class="border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2">
+          <span>📢</span> Bulk Broadcasts
+        </button>
+        <button id="tab-btn-summaries" type="button" class="border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2">
+          <span>🧠</span> AI Intelligence &amp; Summaries
         </button>
       </div>
 
-      <!-- Campaigns List View -->
-      <div id="view-campaigns" class="space-y-4">
+      <!-- View 1: Email Chat & Live Inbox -->
+      ${getEmailChatHtml()}
+
+      <!-- View 2: Campaigns List View -->
+      <div id="view-campaigns" class="space-y-4 hidden">
         <div id="campaigns-list" class="space-y-3">
           <div class="p-8 text-center text-sm text-muted-foreground rounded-2xl border border-dashed border-border bg-card/50">
             Loading email broadcast campaigns...
@@ -725,7 +767,7 @@
         </div>
       </div>
 
-      <!-- AI Communication Summaries View -->
+      <!-- View 3: AI Communication Summaries View -->
       <div id="view-summaries" class="space-y-4 hidden">
         <div id="summaries-list" class="space-y-3">
           <div class="p-8 text-center text-sm text-muted-foreground rounded-2xl border border-dashed border-border bg-card/50">
@@ -736,28 +778,48 @@
     `;
 
     // Tab switcher
+    const tabChat = document.getElementById('tab-btn-chat');
     const tabCampaigns = document.getElementById('tab-btn-campaigns');
     const tabSummaries = document.getElementById('tab-btn-summaries');
+    const viewChat = document.getElementById('view-email-chat');
     const viewCampaigns = document.getElementById('view-campaigns');
     const viewSummaries = document.getElementById('view-summaries');
 
+    tabChat?.addEventListener('click', () => {
+      tabChat.className = 'border-b-2 border-primary pb-3 text-sm font-semibold text-foreground flex items-center gap-2';
+      tabCampaigns.className = 'border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2';
+      tabSummaries.className = 'border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2';
+      viewChat?.classList.remove('hidden');
+      viewCampaigns?.classList.add('hidden');
+      viewSummaries?.classList.add('hidden');
+      loadEmailConversations();
+    });
+
     tabCampaigns?.addEventListener('click', () => {
-      tabCampaigns.className = 'border-b-2 border-primary pb-3 text-sm font-semibold text-foreground';
-      tabSummaries.className = 'border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground';
-      viewCampaigns.classList.remove('hidden');
-      viewSummaries.classList.add('hidden');
+      tabCampaigns.className = 'border-b-2 border-primary pb-3 text-sm font-semibold text-foreground flex items-center gap-2';
+      tabChat.className = 'border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2';
+      tabSummaries.className = 'border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2';
+      viewCampaigns?.classList.remove('hidden');
+      viewChat?.classList.add('hidden');
+      viewSummaries?.classList.add('hidden');
+      loadCampaigns();
     });
 
     tabSummaries?.addEventListener('click', () => {
-      tabSummaries.className = 'border-b-2 border-primary pb-3 text-sm font-semibold text-foreground';
-      tabCampaigns.className = 'border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground';
-      viewSummaries.classList.remove('hidden');
-      viewCampaigns.classList.add('hidden');
+      tabSummaries.className = 'border-b-2 border-primary pb-3 text-sm font-semibold text-foreground flex items-center gap-2';
+      tabChat.className = 'border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2';
+      tabCampaigns.className = 'border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2';
+      viewSummaries?.classList.remove('hidden');
+      viewChat?.classList.add('hidden');
+      viewCampaigns?.classList.add('hidden');
       loadCommunicationSummaries();
     });
 
     document.getElementById('btn-open-email-modal')?.addEventListener('click', openEmailBroadcastModal);
 
+    // Initial load: Load Email Chat by default!
+    initEmailChatEvents();
+    loadEmailConversations();
     loadCampaigns();
 
     async function loadCampaigns() {
@@ -1296,4 +1358,611 @@
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#039;');
   }
+
+
+// Email Chat & Conversations UI Module for Vio CRM
+// Provides WhatsApp-like two-column chat for Email, AI tracking, Takeover controls, and Manual Replying.
+
+function getEmailChatHtml() {
+  return `
+    <div id="view-email-chat" class="space-y-4">
+      <!-- Search & Filters Header -->
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border bg-card p-3 shadow-xs">
+        <div class="flex items-center gap-2 flex-1 max-w-md">
+          <div class="relative flex-1">
+            <svg class="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="email-search-input" type="text" placeholder="Search conversations by name, email, or subject..." class="w-full rounded-xl border border-border bg-muted/40 pl-9 pr-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary" />
+          </div>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center rounded-xl bg-muted/50 p-1 border border-border/60" id="email-chat-filters">
+            <button type="button" data-filter="all" class="filter-pill active rounded-lg px-2.5 py-1 text-xs font-semibold bg-card text-foreground shadow-xs">All</button>
+            <button type="button" data-filter="ai" class="filter-pill rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground">AI Active</button>
+            <button type="button" data-filter="taken" class="filter-pill rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground">Taken Over</button>
+            <button type="button" data-filter="unread" class="filter-pill rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground">Unread</button>
+          </div>
+          <button id="btn-simulate-inbound" type="button" class="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 transition-all">
+            <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+            Simulate Inbound Email
+          </button>
+          <button id="btn-refresh-email-chat" type="button" class="inline-flex items-center justify-center size-8 rounded-xl border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted" title="Refresh">
+            <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Two-Column Layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-[330px_minmax(0,1fr)] gap-4 rounded-2xl border border-border bg-card overflow-hidden shadow-xs min-h-[640px]">
+        <!-- Left: Conversation List -->
+        <div class="border-r border-border flex flex-col h-full bg-card/60">
+          <div class="p-3 border-b border-border/80 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            <span>Conversations</span>
+            <span id="email-conv-counter" class="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">0</span>
+          </div>
+          <div id="email-conversations-list" class="flex-1 overflow-y-auto divide-y divide-border/60 max-h-[580px]">
+            <div class="p-8 text-center text-xs text-muted-foreground">Loading email conversations...</div>
+          </div>
+        </div>
+
+        <!-- Right: Active Thread Chat View -->
+        <div id="email-active-thread-container" class="flex flex-col h-full bg-card min-h-[640px]">
+          <div class="flex-1 flex flex-col items-center justify-center p-12 text-center text-muted-foreground">
+            <div class="size-14 rounded-2xl bg-muted/60 flex items-center justify-center mb-3 text-muted-foreground/80">
+              <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+            </div>
+            <h4 class="text-base font-semibold text-foreground">Select an Email Conversation</h4>
+            <p class="text-xs text-muted-foreground mt-1 max-w-sm">
+              Click any customer on the left to view the complete thread, review AI auto-replies, view communication summaries, or take over to reply manually.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+
+// Email Chat and Conversation Management Logic
+
+let emailConversations = [];
+let activeEmailConvId = null;
+let emailChatFilter = 'all';
+let emailSearchQuery = '';
+
+async function loadEmailConversations(autoSelectFirst = true) {
+  try {
+    const res = await fetch('/api/email/conversations');
+    const data = await res.json();
+    emailConversations = data.conversations || [];
+    renderEmailConversationsList();
+
+    if (autoSelectFirst && emailConversations.length > 0 && !activeEmailConvId) {
+      selectEmailConversation(emailConversations[0].id);
+    } else if (activeEmailConvId) {
+      const active = emailConversations.find(c => c.id === activeEmailConvId);
+      if (active) renderEmailThread(active);
+    }
+  } catch (err) {
+    console.error('[EmailChat] Failed to load email conversations:', err);
+  }
+}
+
+function renderEmailConversationsList() {
+  const container = document.getElementById('email-conversations-list');
+  const counter = document.getElementById('email-conv-counter');
+  if (!container) return;
+
+  let filtered = emailConversations.filter(c => {
+    // Filter by tab
+    if (emailChatFilter === 'ai' && c.aiAutoReplyDisabled) return false;
+    if (emailChatFilter === 'taken' && !c.aiAutoReplyDisabled) return false;
+    if (emailChatFilter === 'unread' && !c.unread) return false;
+
+    // Filter by search
+    if (emailSearchQuery) {
+      const q = emailSearchQuery.toLowerCase();
+      const name = (c.contact?.name || '').toLowerCase();
+      const email = (c.contact?.email || '').toLowerCase();
+      const subj = (c.subject || '').toLowerCase();
+      return name.includes(q) || email.includes(q) || subj.includes(q);
+    }
+    return true;
+  });
+
+  if (counter) counter.textContent = filtered.length;
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div class="p-8 text-center text-xs text-muted-foreground">
+        No conversations matching filter.
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = filtered.map(c => {
+    const isSelected = c.id === activeEmailConvId;
+    const lastMsg = c.messages?.[c.messages.length - 1];
+    const lastSnippet = (lastMsg?.body || 'No messages yet').slice(0, 65) + '...';
+    const timeStr = formatRelativeTime(c.lastMessageAt || c.createdAt);
+    const initials = c.contact?.avatar || (c.contact?.name || 'C').slice(0, 2).toUpperCase();
+    const isTakenOver = !!c.aiAutoReplyDisabled;
+
+    return `
+      <div class="conv-card cursor-pointer p-3.5 transition-colors ${isSelected ? 'bg-primary/10 border-l-2 border-l-primary' : 'hover:bg-muted/50'}" data-id="${c.id}">
+        <div class="flex items-start gap-3">
+          <div class="size-9 rounded-full bg-primary/15 text-primary flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
+            ${initials}
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-1 mb-0.5">
+              <span class="text-xs font-semibold text-foreground truncate">${escapeHtml(c.contact?.name || 'Customer')}</span>
+              <span class="text-[10px] text-muted-foreground shrink-0">${timeStr}</span>
+            </div>
+            <div class="text-[11px] font-medium text-foreground/90 truncate mb-1">${escapeHtml(c.subject || '(No subject)')}</div>
+            <p class="text-[11px] text-muted-foreground line-clamp-1 mb-2">${escapeHtml(lastSnippet)}</p>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                ${isTakenOver 
+                  ? `<span class="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                      <span class="size-1.5 rounded-full bg-amber-500"></span> Taken Over
+                     </span>`
+                  : `<span class="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                      <span class="size-1.5 rounded-full bg-emerald-500 animate-pulse"></span> AI Active
+                     </span>`
+                }
+                <span class="text-[10px] text-muted-foreground">${c.messages?.length || 0} msgs</span>
+              </div>
+              ${c.unread ? '<span class="size-2 rounded-full bg-primary shrink-0" title="Unread message"></span>' : ''}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  container.querySelectorAll('.conv-card').forEach(el => {
+    el.addEventListener('click', () => {
+      selectEmailConversation(el.dataset.id);
+    });
+  });
+}
+
+function selectEmailConversation(id) {
+  activeEmailConvId = id;
+  const conv = emailConversations.find(c => c.id === id);
+  if (!conv) return;
+
+  conv.unread = false;
+  renderEmailConversationsList();
+  renderEmailThread(conv);
+}
+
+function renderEmailThread(conv) {
+  const container = document.getElementById('email-active-thread-container');
+  if (!container) return;
+
+  const isTakenOver = !!conv.aiAutoReplyDisabled;
+  const summary = conv.summary || {};
+
+  container.innerHTML = `
+    <!-- Thread Header & Takeover Controls -->
+    <div class="p-4 border-b border-border bg-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-2xs">
+      <div class="flex items-center gap-3">
+        <div class="size-10 rounded-full bg-primary/15 text-primary flex items-center justify-center font-bold text-sm">
+          ${conv.contact?.avatar || 'C'}
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 class="text-sm font-bold text-foreground">${escapeHtml(conv.contact?.name || 'Customer')}</h3>
+            <span class="text-xs text-muted-foreground font-mono">&lt;${escapeHtml(conv.contact?.email)}&gt;</span>
+          </div>
+          <div class="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
+            <span class="font-medium text-foreground/80">${escapeHtml(conv.subject)}</span>
+            ${conv.contact?.company ? `<span>•</span><span>${escapeHtml(conv.contact.company)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Takeover Control Center -->
+      <div class="flex items-center gap-2 self-start sm:self-auto">
+        ${isTakenOver ? `
+          <div class="flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/30 px-3 py-1.5">
+            <span class="size-2 rounded-full bg-amber-500"></span>
+            <div class="text-left">
+              <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 leading-tight">AI Paused (Human In Control)</div>
+              <div class="text-[9px] text-muted-foreground">Assigned: ${escapeHtml(conv.assignedAgent || 'Human Agent')}</div>
+            </div>
+            <button id="btn-handback-ai" type="button" class="ml-2 inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs transition-all active:scale-95">
+              <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 5 5L20 7"/></svg>
+              Hand back to AI
+            </button>
+          </div>
+        ` : `
+          <div class="flex items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5">
+            <span class="size-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <div class="text-left">
+              <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 leading-tight">AI Auto-Reply: Active</div>
+              <div class="text-[9px] text-muted-foreground">Bot handles incoming replies</div>
+            </div>
+            <button id="btn-takeover-ai" type="button" class="ml-2 inline-flex items-center gap-1 rounded-lg bg-amber-600 hover:bg-amber-700 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs transition-all active:scale-95">
+              <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
+              Take Over
+            </button>
+          </div>
+        `}
+      </div>
+    </div>
+
+    <!-- AI Intelligence & Summary Bar -->
+    <div class="border-b border-border/80 bg-muted/20 px-4 py-2.5 text-xs flex flex-col gap-2">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center gap-1 rounded-md bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 font-bold text-purple-600 dark:text-purple-400 text-[10px]">
+            <svg class="size-3 text-purple-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
+            AI Summary
+          </span>
+          <span class="text-muted-foreground truncate max-w-xl font-medium">${escapeHtml(summary.summary || 'Customer email thread active.')}</span>
+        </div>
+        <div class="flex items-center gap-2">
+          ${summary.intent ? `<span class="rounded-md bg-card px-2 py-0.5 text-[10px] font-semibold text-foreground border border-border">${escapeHtml(summary.intent)}</span>` : ''}
+          ${summary.sentiment ? `<span class="rounded-md bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">${escapeHtml(summary.sentiment)}</span>` : ''}
+        </div>
+      </div>
+      ${summary.actionItems && summary.actionItems.length > 0 ? `
+        <div class="flex items-center gap-3 text-[11px] text-muted-foreground flex-wrap pt-1 border-t border-border/40">
+          <span class="font-bold text-foreground">Next Actions:</span>
+          ${summary.actionItems.map(a => `<span class="inline-flex items-center gap-1">✓ ${escapeHtml(a)}</span>`).join(' • ')}
+        </div>
+      ` : ''}
+    </div>
+
+    <!-- Message Bubble Stream -->
+    <div id="email-messages-scroll" class="flex-1 overflow-y-auto p-4 space-y-4 max-h-[380px] bg-muted/10">
+      ${(conv.messages || []).map(m => {
+        const isCustomer = m.sender_type === 'customer';
+        const isAi = m.sender_type === 'ai';
+        const isAgent = m.sender_type === 'agent';
+        const time = formatFullTime(m.sentAt);
+
+        if (isCustomer) {
+          return `
+            <div class="flex flex-col items-start max-w-2xl">
+              <div class="flex items-center gap-2 mb-1 pl-1">
+                <span class="text-xs font-bold text-foreground">${escapeHtml(m.from || conv.contact?.name)}</span>
+                <span class="text-[10px] text-muted-foreground">${time}</span>
+              </div>
+              <div class="rounded-2xl rounded-tl-sm border border-border bg-card p-3.5 text-xs text-foreground leading-relaxed shadow-xs whitespace-pre-line">
+                ${escapeHtml(m.body)}
+              </div>
+            </div>
+          `;
+        }
+
+        if (isAi) {
+          return `
+            <div class="flex flex-col items-end max-w-2xl ml-auto">
+              <div class="flex items-center gap-2 mb-1 pr-1">
+                <span class="inline-flex items-center gap-1 text-[10px] font-bold rounded-md bg-purple-500/15 text-purple-600 dark:text-purple-400 px-1.5 py-0.5">
+                  🤖 Vio AI Auto-Reply
+                </span>
+                <span class="text-[10px] text-muted-foreground">${time}</span>
+              </div>
+              <div class="rounded-2xl rounded-tr-sm border border-purple-500/30 bg-purple-500/5 p-3.5 text-xs text-foreground leading-relaxed shadow-xs whitespace-pre-line">
+                ${escapeHtml(m.body)}
+              </div>
+            </div>
+          `;
+        }
+
+        // Agent Reply
+        return `
+          <div class="flex flex-col items-end max-w-2xl ml-auto">
+            <div class="flex items-center gap-2 mb-1 pr-1">
+              <span class="inline-flex items-center gap-1 text-[10px] font-bold rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5">
+                👤 Human Agent Reply (${escapeHtml(m.from?.split('<')[0] || 'Support')})
+              </span>
+              <span class="text-[10px] text-muted-foreground">${time}</span>
+            </div>
+            <div class="rounded-2xl rounded-tr-sm border border-emerald-500/30 bg-emerald-500/5 p-3.5 text-xs text-foreground leading-relaxed shadow-xs whitespace-pre-line">
+              ${escapeHtml(m.body)}
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+
+    <!-- Agent Reply Composer -->
+    <div class="p-3.5 border-t border-border bg-card">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
+          <svg class="size-3.5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+          Direct Reply to ${escapeHtml(conv.contact?.email)}
+        </span>
+        <button id="btn-generate-ai-draft" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 px-2.5 py-1 text-xs font-bold text-purple-600 dark:text-purple-400 transition-all">
+          <svg class="size-3.5 text-purple-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
+          Generate AI Draft
+        </button>
+      </div>
+      <div class="relative">
+        <textarea id="agent-reply-input" rows="3" placeholder="Write your email reply to the customer... (or click Generate AI Draft)" class="w-full rounded-xl border border-border bg-muted/30 p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"></textarea>
+      </div>
+      <div class="mt-2.5 flex items-center justify-between">
+        <span class="text-[11px] text-muted-foreground">Sending will automatically take over this conversation so AI pauses.</span>
+        <div class="flex items-center gap-2">
+          <button id="btn-clear-draft" type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted">Clear</button>
+          <button id="btn-send-agent-reply" type="button" class="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition-all active:scale-95">
+            <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+            Send Email Reply
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Scroll to bottom
+  const scrollEl = document.getElementById('email-messages-scroll');
+  if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+
+  // Takeover handler
+  document.getElementById('btn-takeover-ai')?.addEventListener('click', async () => {
+    try {
+      const res = await fetch(`/api/email/conversations/${conv.id}/takeover`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paused: true, agentName: 'Support Agent' })
+      });
+      const data = await res.json();
+      if (data.success && data.conversation) {
+        const idx = emailConversations.findIndex(c => c.id === conv.id);
+        if (idx !== -1) emailConversations[idx] = data.conversation;
+        renderEmailConversationsList();
+        renderEmailThread(data.conversation);
+        showToast('You took over this conversation. AI auto-reply is now paused for this customer.', 'success');
+      }
+    } catch (e) {
+      alert('Failed to take over: ' + e.message);
+    }
+  });
+
+  // Handback handler
+  document.getElementById('btn-handback-ai')?.addEventListener('click', async () => {
+    try {
+      const res = await fetch(`/api/email/conversations/${conv.id}/takeover`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paused: false })
+      });
+      const data = await res.json();
+      if (data.success && data.conversation) {
+        const idx = emailConversations.findIndex(c => c.id === conv.id);
+        if (idx !== -1) emailConversations[idx] = data.conversation;
+        renderEmailConversationsList();
+        renderEmailThread(data.conversation);
+        showToast('Handed back to AI. Automated replies resumed.', 'info');
+      }
+    } catch (e) {
+      alert('Failed to hand back to AI: ' + e.message);
+    }
+  });
+
+  // AI Draft generator
+  document.getElementById('btn-generate-ai-draft')?.addEventListener('click', async () => {
+    const btn = document.getElementById('btn-generate-ai-draft');
+    btn.disabled = true;
+    btn.textContent = 'Generating AI draft...';
+    try {
+      const res = await fetch(`/api/email/conversations/${conv.id}/draft`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (data.draft) {
+        document.getElementById('agent-reply-input').value = data.draft;
+        showToast('AI draft generated based on conversation history!', 'success');
+      }
+    } catch (e) {
+      alert('Error drafting: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<svg class="size-3.5 text-purple-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg> Generate AI Draft`;
+    }
+  });
+
+  document.getElementById('btn-clear-draft')?.addEventListener('click', () => {
+    document.getElementById('agent-reply-input').value = '';
+  });
+
+  // Send manual agent reply
+  document.getElementById('btn-send-agent-reply')?.addEventListener('click', async () => {
+    const text = document.getElementById('agent-reply-input').value.trim();
+    if (!text) {
+      alert('Please type a reply message before sending.');
+      return;
+    }
+
+    const btn = document.getElementById('btn-send-agent-reply');
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
+
+    try {
+      const res = await fetch(`/api/email/conversations/${conv.id}/reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, agentName: 'Support Agent' })
+      });
+      const data = await res.json();
+      if (data.success && data.conversation) {
+        const idx = emailConversations.findIndex(c => c.id === conv.id);
+        if (idx !== -1) emailConversations[idx] = data.conversation;
+        renderEmailConversationsList();
+        renderEmailThread(data.conversation);
+        showToast(`Email reply sent to \${conv.contact?.email}!`, 'success');
+      } else {
+        alert(data.error || 'Failed to send reply');
+      }
+    } catch (e) {
+      alert('Send error: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg> Send Email Reply`;
+    }
+  });
+}
+
+function openSimulateInboundModal() {
+  document.getElementById('simulate-email-modal')?.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'simulate-email-modal';
+  modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in-50';
+  modal.innerHTML = `
+    <div class="relative w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-border pb-3">
+        <h3 class="text-base font-bold text-foreground flex items-center gap-2">
+          <svg class="size-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+          Simulate Incoming Customer Email
+        </h3>
+        <button id="btn-close-sim-modal" type="button" class="size-7 rounded-lg text-muted-foreground hover:bg-muted flex items-center justify-center">✕</button>
+      </div>
+
+      <form id="sim-email-form" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-foreground mb-1">Customer Email Address</label>
+          <input id="sim-from-email" type="email" required value="marcus.vance@innovatecorp.com" class="w-full rounded-xl border border-border bg-muted/40 p-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-foreground mb-1">Customer Full Name</label>
+          <input id="sim-from-name" type="text" required value="Marcus Vance" class="w-full rounded-xl border border-border bg-muted/40 p-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-foreground mb-1">Email Subject Line</label>
+          <input id="sim-subject" type="text" required value="Need quotation for 30 WhatsApp & Email seats" class="w-full rounded-xl border border-border bg-muted/40 p-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-foreground mb-1">Email Message Body</label>
+          <textarea id="sim-body" rows="4" required class="w-full rounded-xl border border-border bg-muted/40 p-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary">Hello Vio Team,
+
+Our company InnovateCorp is evaluating CRM platforms. We need to deploy 30 customer service agents across WhatsApp and Email.
+
+Can you provide pricing tiers and confirm whether AI auto-replies can be overtaken by our live agents during business hours?
+
+Thanks,
+Marcus Vance</textarea>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button id="btn-cancel-sim" type="button" class="rounded-xl px-4 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted">Cancel</button>
+          <button id="btn-submit-sim" type="submit" class="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/95 px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm">
+            Receive Email & Run AI
+          </button>
+        </div>
+      </form>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  document.getElementById('btn-close-sim-modal')?.addEventListener('click', () => modal.remove());
+  document.getElementById('btn-cancel-sim')?.addEventListener('click', () => modal.remove());
+
+  document.getElementById('sim-email-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btn-submit-sim');
+    btn.disabled = true;
+    btn.textContent = 'Processing & running AI...';
+
+    const payload = {
+      from: document.getElementById('sim-from-email').value.trim(),
+      name: document.getElementById('sim-from-name').value.trim(),
+      subject: document.getElementById('sim-subject').value.trim(),
+      body: document.getElementById('sim-body').value.trim()
+    };
+
+    try {
+      const res = await fetch('/api/email/conversations/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      modal.remove();
+
+      if (data.status === 'success' && data.conversation) {
+        showToast('Inbound email received! AI auto-reply and summary processed.', 'success');
+        activeEmailConvId = data.conversation.id;
+        await loadEmailConversations(false);
+        renderEmailThread(data.conversation);
+      } else {
+        alert(data.error || 'Failed to simulate email');
+      }
+    } catch (err) {
+      alert('Error simulating: ' + err.message);
+    }
+  });
+}
+
+function showToast(msg, type = 'info') {
+  const toast = document.createElement('div');
+  toast.className = `fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg animate-in slide-in-from-bottom-5 duration-200 ${
+    type === 'success' ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-card text-foreground border-border'
+  }`;
+  toast.innerHTML = `<span>✓</span><span>${escapeHtml(msg)}</span>`;
+  document.body.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transition = 'opacity 0.3s ease';
+    setTimeout(() => toast.remove(), 300);
+  }, 3500);
+}
+
+function formatRelativeTime(isoStr) {
+  if (!isoStr) return '';
+  const diff = Date.now() - new Date(isoStr).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+function formatFullTime(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ', ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+
+  function initEmailChatEvents() {
+    // Search input
+    document.getElementById('email-search-input')?.addEventListener('input', (e) => {
+      emailSearchQuery = e.target.value.trim();
+      renderEmailConversationsList();
+    });
+
+    // Filter pills
+    document.getElementById('email-chat-filters')?.querySelectorAll('.filter-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('email-chat-filters')?.querySelectorAll('.filter-pill').forEach(b => {
+          b.className = 'filter-pill rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground';
+        });
+        btn.className = 'filter-pill active rounded-lg px-2.5 py-1 text-xs font-semibold bg-card text-foreground shadow-xs';
+        emailChatFilter = btn.dataset.filter;
+        renderEmailConversationsList();
+      });
+    });
+
+    // Refresh button
+    document.getElementById('btn-refresh-email-chat')?.addEventListener('click', () => {
+      loadEmailConversations(false);
+      showToast('Conversations refreshed', 'info');
+    });
+
+    // Simulate Inbound Email Modal
+    document.getElementById('btn-simulate-inbound')?.addEventListener('click', openSimulateInboundModal);
+  }
+
 })();

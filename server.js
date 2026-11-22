@@ -59,6 +59,29 @@ http.createServer = function (requestListener) {
       return flowsHandler.handle(req, res)
     }
 
+    // 4. Intercept /api/ai/autoreply/conv_* (Email conversation takeover toggle)
+    if (rawUrl.startsWith('/api/ai/autoreply/conv_')) {
+      const convId = parsedPath.split('/').pop()
+      let bodyStr = ''
+      req.on('data', chunk => { bodyStr += chunk })
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(bodyStr || '{}')
+          const emailService = require('./email-service/email-service')
+          const conv = emailService.takeoverConversation(convId, {
+            paused: !!body.paused,
+            agentName: 'Agent'
+          })
+          res.writeHead(200, { 'Content-Type': 'application/json' })
+          return res.end(JSON.stringify({ success: true, conversation: conv }))
+        } catch (e) {
+          res.writeHead(500, { 'Content-Type': 'application/json' })
+          return res.end(JSON.stringify({ error: e.message }))
+        }
+      })
+      return
+    }
+
     // 2. Intercept /auth/callback (password reset verification and token exchange)
     if (parsedPath === '/auth/callback' || parsedPath === '/auth/callback/') {
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''

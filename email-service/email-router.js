@@ -65,7 +65,61 @@ class EmailRouter {
         return res.end(JSON.stringify({ success: true, broadcast: result }))
       }
 
-      // 5. Email Threads / History Endpoint
+      // 5. Email Conversations & AI Chat Endpoints
+      if (req.method === 'GET' && pathname === '/api/email/conversations') {
+        return res.end(JSON.stringify({ conversations: emailService.getConversations() }))
+      }
+
+      const convMatch = pathname.match(/^\/api\/email\/conversations\/([a-zA-Z0-9_\-]+)$/)
+      if (req.method === 'GET' && convMatch) {
+        const conv = emailService.getConversation(convMatch[1])
+        if (!conv) {
+          res.statusCode = 404
+          return res.end(JSON.stringify({ error: 'Conversation not found' }))
+        }
+        return res.end(JSON.stringify({ conversation: conv }))
+      }
+
+      const takeoverMatch = pathname.match(/^\/api\/email\/conversations\/([a-zA-Z0-9_\-]+)\/takeover$/)
+      if (req.method === 'POST' && takeoverMatch) {
+        const body = await this.parseBody(req)
+        const conv = emailService.takeoverConversation(takeoverMatch[1], {
+          paused: !!body.paused,
+          agentName: body.agentName || 'Support Agent'
+        })
+        return res.end(JSON.stringify({ success: true, conversation: conv }))
+      }
+
+      const replyMatch = pathname.match(/^\/api\/email\/conversations\/([a-zA-Z0-9_\-]+)\/reply$/)
+      if (req.method === 'POST' && replyMatch) {
+        const body = await this.parseBody(req)
+        const result = await emailService.replyToConversation(replyMatch[1], {
+          text: body.text || '',
+          html: body.html || '',
+          agentName: body.agentName || 'Support Agent'
+        })
+        return res.end(JSON.stringify(result))
+      }
+
+      const draftMatch = pathname.match(/^\/api\/email\/conversations\/([a-zA-Z0-9_\-]+)\/draft$/)
+      if (req.method === 'POST' && draftMatch) {
+        const body = await this.parseBody(req)
+        const result = await emailService.generateDraftReply(draftMatch[1], body.prompt)
+        return res.end(JSON.stringify({ success: true, draft: result.draft }))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/email/conversations/simulate') {
+        const body = await this.parseBody(req)
+        const result = await emailService.simulateInboundEmail(body)
+        return res.end(JSON.stringify(result))
+      }
+
+      if (req.method === 'DELETE' && convMatch) {
+        const ok = emailService.deleteConversation(convMatch[1])
+        return res.end(JSON.stringify({ success: ok }))
+      }
+
+      // 6. Email Threads / History Endpoint
       if (req.method === 'GET' && (pathname === '/api/email/history' || pathname === '/api/email/threads')) {
         return res.end(JSON.stringify({ threads: emailService.history, history: emailService.history }))
       }
