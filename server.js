@@ -2,13 +2,65 @@ const path = require('path')
 const http = require('http')
 const emailRouter = require('./email-service/email-router')
 
-// Intercept /api/email/* routes before Next.js
+// Intercept /api/email/* routes and inject password toggle script into HTML responses
+const SCRIPT_TAG = '<script src="/password-toggle.js" defer></script>'
 const originalCreateServer = http.createServer
 http.createServer = function (requestListener) {
   const wrappedListener = (req, res) => {
     if (req.url && req.url.startsWith('/api/email/')) {
       return emailRouter.handle(req, res)
     }
+
+    // For HTML document requests, avoid compression to allow script injection
+    const isDocRequest = req.url && !req.url.startsWith('/_next') && !req.url.startsWith('/api') && !req.url.includes('.')
+    if (isDocRequest && req.headers['accept-encoding']) {
+      delete req.headers['accept-encoding']
+    }
+
+    const origWriteHead = res.writeHead
+    res.writeHead = function () {
+      try {
+        res.removeHeader('content-length')
+      } catch (e) {}
+      return origWriteHead.apply(res, arguments)
+    }
+
+    const origWrite = res.write
+    const origEnd = res.end
+    let isHtml = false
+
+    function checkHtml() {
+      if (!isHtml) {
+        const ct = res.getHeader('content-type') || ''
+        if (typeof ct === 'string' && ct.includes('text/html')) {
+          isHtml = true
+        }
+      }
+      return isHtml
+    }
+
+    res.write = function (chunk, encoding, callback) {
+      if (checkHtml() && chunk) {
+        let str = Buffer.isBuffer(chunk) ? chunk.toString(encoding || 'utf8') : String(chunk)
+        if (str.includes('</body>')) {
+          str = str.replace('</body>', `${SCRIPT_TAG}</body>`)
+          chunk = Buffer.isBuffer(chunk) ? Buffer.from(str, encoding || 'utf8') : str
+        }
+      }
+      return origWrite.call(res, chunk, encoding, callback)
+    }
+
+    res.end = function (chunk, encoding, callback) {
+      if (checkHtml() && chunk) {
+        let str = Buffer.isBuffer(chunk) ? chunk.toString(encoding || 'utf8') : String(chunk)
+        if (str.includes('</body>')) {
+          str = str.replace('</body>', `${SCRIPT_TAG}</body>`)
+          chunk = Buffer.isBuffer(chunk) ? Buffer.from(str, encoding || 'utf8') : str
+        }
+      }
+      return origEnd.call(res, chunk, encoding, callback)
+    }
+
     return requestListener(req, res)
   }
   return originalCreateServer.call(http, wrappedListener)
