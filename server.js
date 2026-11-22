@@ -1,4 +1,18 @@
 const path = require('path')
+const http = require('http')
+const emailRouter = require('./email-service/email-router')
+
+// Intercept /api/email/* routes before Next.js
+const originalCreateServer = http.createServer
+http.createServer = function (requestListener) {
+  const wrappedListener = (req, res) => {
+    if (req.url && req.url.startsWith('/api/email/')) {
+      return emailRouter.handle(req, res)
+    }
+    return requestListener(req, res)
+  }
+  return originalCreateServer.call(http, wrappedListener)
+}
 
 const dir = path.join(__dirname)
 
