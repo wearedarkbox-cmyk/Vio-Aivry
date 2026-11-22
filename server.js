@@ -9,6 +9,7 @@ try {
 const emailRouter = require('./email-service/email-router')
 const authPages = require('./auth-pages')
 const authLimit = require('./auth-limit')
+const automationsHandler = require('./automations-handler')
 
 // Scripts injected into HTML responses
 const SCRIPT_TAGS = '<script src="/password-toggle.js" defer></script><script src="/vio-enhancements.js" defer></script>'
@@ -22,6 +23,11 @@ http.createServer = function (requestListener) {
     // 1. Intercept /api/email/*
     if (rawUrl.startsWith('/api/email/')) {
       return emailRouter.handle(req, res)
+    }
+
+    // 2. Intercept /api/automations/* (create, activate, update, delete without RLS error)
+    if (rawUrl.startsWith('/api/automations')) {
+      return automationsHandler.handle(req, res)
     }
 
     // 2. Intercept /auth/callback (password reset verification and token exchange)
