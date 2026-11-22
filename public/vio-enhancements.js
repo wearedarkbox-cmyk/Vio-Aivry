@@ -7,6 +7,9 @@
   const SEND_ICON = '<svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>';
   const CHECK_ICON = '<svg class="size-4 shrink-0 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
 
+  // Module state
+  let themeObserverAttached = false;
+
   // Page Routing & Observers
   function routeCheck() {
     const path = window.location.pathname;
@@ -57,7 +60,6 @@
   // -------------------------------------------------------------
   // Theme & High-Contrast Logo Management
   // -------------------------------------------------------------
-  let themeObserverAttached = false;
   function initThemeAndLogo() {
     // 1. Inject runtime CSS rule to guarantee logo replacement in dark mode
     if (!document.getElementById('vio-theme-css-runtime')) {
@@ -1391,10 +1393,10 @@ function getEmailChatHtml() {
         </div>
       </div>
 
-      <!-- Main Two-Column Layout -->
-      <div class="grid grid-cols-1 lg:grid-cols-[330px_minmax(0,1fr)] gap-4 rounded-2xl border border-border bg-card overflow-hidden shadow-xs min-h-[640px]">
+      <!-- Main Two-Column Layout (WhatsApp-Style Side-by-Side) -->
+      <div class="rounded-2xl border border-border bg-card overflow-hidden shadow-xs" style="display: flex !important; flex-direction: row !important; align-items: stretch !important; width: 100% !important; min-height: 650px !important;">
         <!-- Left: Conversation List -->
-        <div class="border-r border-border flex flex-col h-full bg-card/60">
+        <div class="border-r border-border bg-card/60" style="display: flex !important; flex-direction: column !important; width: 340px !important; min-width: 320px !important; max-width: 360px !important; flex-shrink: 0 !important;">
           <div class="p-3 border-b border-border/80 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-muted-foreground">
             <span>Conversations</span>
             <span id="email-conv-counter" class="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">0</span>
@@ -1405,7 +1407,7 @@ function getEmailChatHtml() {
         </div>
 
         <!-- Right: Active Thread Chat View -->
-        <div id="email-active-thread-container" class="flex flex-col h-full bg-card min-h-[640px]">
+        <div id="email-active-thread-container" class="bg-card" style="display: flex !important; flex-direction: column !important; flex: 1 1 0% !important; min-width: 0 !important; min-height: 650px !important;">
           <div class="flex-1 flex flex-col items-center justify-center p-12 text-center text-muted-foreground">
             <div class="size-14 rounded-2xl bg-muted/60 flex items-center justify-center mb-3 text-muted-foreground/80">
               <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
