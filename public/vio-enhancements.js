@@ -171,26 +171,55 @@
     const sidebarNav = document.querySelector('aside nav ul');
     if (!sidebarNav) return;
 
-    if (document.getElementById('nav-email-hub')) {
-      // Update active state
-      const isEmailActive = window.location.pathname === '/broadcasts' && new URLSearchParams(window.location.search).get('channel') === 'email';
-      const link = document.querySelector('#nav-email-hub a');
+    const isEmailActive = window.location.pathname === '/broadcasts' && new URLSearchParams(window.location.search).get('channel') === 'email';
+    const isWhatsAppBroadcastsActive = window.location.pathname === '/broadcasts' && !isEmailActive;
+
+    // 1. Explicitly update the main WhatsApp "Broadcasts" link styling
+    const broadcastLink = sidebarNav.querySelector('a[href="/broadcasts"]');
+    if (broadcastLink) {
+      const bIcon = broadcastLink.querySelector('svg');
+      if (isEmailActive) {
+        // Un-highlight WhatsApp Broadcasts when inside Email Hub
+        broadcastLink.classList.remove('bg-primary', 'text-primary-foreground', 'shadow-sm', 'font-semibold');
+        broadcastLink.classList.add('text-muted-foreground', 'hover:bg-sidebar-accent', 'hover:text-sidebar-accent-foreground');
+        if (bIcon) {
+          bIcon.classList.remove('text-primary-foreground');
+          bIcon.classList.add('text-muted-foreground', 'group-hover:text-primary');
+        }
+      } else if (isWhatsAppBroadcastsActive) {
+        // Highlight WhatsApp Broadcasts only when on /broadcasts without channel=email
+        broadcastLink.classList.add('bg-primary', 'text-primary-foreground', 'shadow-sm', 'font-semibold');
+        broadcastLink.classList.remove('text-muted-foreground');
+        if (bIcon) {
+          bIcon.classList.add('text-primary-foreground');
+          bIcon.classList.remove('text-muted-foreground');
+        }
+      }
+    }
+
+    // 2. Manage or create the "Email Hub" link in the sidebar
+    let emailLi = document.getElementById('nav-email-hub');
+    if (emailLi) {
+      const link = emailLi.querySelector('a');
+      const icon = link?.querySelector('svg');
       if (link) {
         if (isEmailActive) {
           link.className = 'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-200 bg-primary text-primary-foreground shadow-sm';
+          if (icon) {
+            icon.className = 'h-[18px] w-[18px] transition-colors shrink-0 text-primary-foreground';
+          }
         } else {
           link.className = 'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground';
+          if (icon) {
+            icon.className = 'h-[18px] w-[18px] transition-colors shrink-0 text-muted-foreground group-hover:text-primary';
+          }
         }
       }
       return;
     }
 
-    // Find "Broadcasts" link in sidebar to insert right after it
-    const broadcastLink = sidebarNav.querySelector('a[href="/broadcasts"]');
     const li = document.createElement('li');
     li.id = 'nav-email-hub';
-    const isEmailActive = window.location.pathname === '/broadcasts' && new URLSearchParams(window.location.search).get('channel') === 'email';
-
     li.innerHTML = `
       <a href="/broadcasts?channel=email" class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${isEmailActive ? 'bg-primary text-primary-foreground shadow-sm font-semibold' : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}">
         <svg class="h-[18px] w-[18px] transition-colors shrink-0 ${isEmailActive ? 'text-primary-foreground' : 'text-muted-foreground group-hover:text-primary'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -747,13 +776,13 @@
       <!-- Navigation Tabs: Email Chat & Live Inbox vs Past Campaigns vs Communication Summaries -->
       <div class="flex border-b border-border gap-6">
         <button id="tab-btn-chat" type="button" class="border-b-2 border-primary pb-3 text-sm font-semibold text-foreground flex items-center gap-2">
-          <span>💬</span> Email Chat &amp; Live Inbox
+          ${MAIL_ICON} Email Chat &amp; Live Inbox
         </button>
         <button id="tab-btn-campaigns" type="button" class="border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2">
-          <span>📢</span> Bulk Broadcasts
+          ${SEND_ICON} Bulk Broadcasts
         </button>
         <button id="tab-btn-summaries" type="button" class="border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2">
-          <span>🧠</span> AI Intelligence &amp; Summaries
+          ${SPARKLES_ICON} AI Intelligence &amp; Summaries
         </button>
       </div>
 

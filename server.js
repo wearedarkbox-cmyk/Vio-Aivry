@@ -14,8 +14,9 @@ const automationsHandler = require('./automations-handler')
 const flowsHandler = require('./flows-handler')
 
 // Scripts and styles injected into HTML responses
+const CACHE_VERSION = 'v=2.3.2_' + Date.now()
 const HEAD_TAGS = '<link rel="preload" href="/logo-dark.png" as="image"><style id="vio-theme-css">html.dark img[src*="logo.png"], html[data-mode="dark"] img[src*="logo.png"], html[data-theme="dark"] img[src*="logo.png"], .dark img[src*="logo.png"] { content: url("/logo-dark.png") !important; }</style>'
-const SCRIPT_TAGS = '<script src="/password-toggle.js" defer></script><script src="/vio-enhancements.js" defer></script>'
+const SCRIPT_TAGS = `<script src="/password-toggle.js?${CACHE_VERSION}" defer></script><script src="/vio-enhancements.js?${CACHE_VERSION}" defer></script>`
 
 const originalCreateServer = http.createServer
 http.createServer = function (requestListener) {
@@ -37,9 +38,12 @@ http.createServer = function (requestListener) {
         '.json': 'application/json; charset=utf-8'
       }
       const ext = path.extname(publicFilePath).toLowerCase()
+      const isCode = ext === '.js' || ext === '.css'
       res.writeHead(200, {
         'Content-Type': mimeTypes[ext] || 'application/octet-stream',
-        'Cache-Control': 'public, max-age=3600'
+        'Cache-Control': isCode ? 'no-cache, no-store, must-revalidate, max-age=0' : 'public, max-age=3600',
+        'Pragma': isCode ? 'no-cache' : 'public',
+        'Expires': isCode ? '0' : '3600'
       })
       return fs.createReadStream(publicFilePath).pipe(res)
     }
