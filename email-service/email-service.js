@@ -108,7 +108,8 @@ class EmailService {
         'You are a professional, helpful customer support representative for Vio CRM. Answer the customer email warmly, concisely, and accurately.',
       openaiKey: custom.openaiKey || process.env.OPENAI_API_KEY || '',
       anthropicKey: custom.anthropicKey || process.env.ANTHROPIC_API_KEY || '',
-      geminiKey: custom.geminiKey || process.env.GEMINI_API_KEY || ''
+      geminiKey: custom.geminiKey || process.env.GEMINI_API_KEY || '',
+      openrouterKey: custom.openrouterKey || process.env.OPENROUTER_API_KEY || ''
     }
   }
 
@@ -139,7 +140,9 @@ class EmailService {
       aiSystemPrompt: config.aiSystemPrompt,
       hasOpenaiKey: !!config.openaiKey,
       hasAnthropicKey: !!config.anthropicKey,
-      hasGeminiKey: !!config.geminiKey
+      hasGeminiKey: !!config.geminiKey,
+      hasOpenrouterKey: !!config.openrouterKey,
+      openrouterKey: config.openrouterKey ? config.openrouterKey.slice(0, 10) + '••••••••' : ''
     }
   }
 
@@ -515,6 +518,35 @@ ${body}
 
 Please draft a helpful, professional, and friendly response. Provide ONLY the final email body text.`
 
+    // 0. Try OpenRouter
+    if (config.openrouterKey || config.aiProvider === 'openrouter') {
+      try {
+        const model = config.aiModel || 'meta-llama/llama-3.3-70b-instruct'
+        const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${config.openrouterKey}`,
+            'HTTP-Referer': 'https://vio.aivry.in',
+            'X-Title': 'Vio CRM',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model: model,
+            messages: [
+              { role: 'system', content: config.aiSystemPrompt },
+              { role: 'user', content: prompt }
+            ]
+          })
+        })
+        const data = await r.json()
+        const text = data.choices?.[0]?.message?.content
+        if (text) return text.trim()
+        if (data.error) console.error('[EmailService:AI] OpenRouter error:', data.error)
+      } catch (err) {
+        console.error('[EmailService:AI] OpenRouter exception:', err.message)
+      }
+    }
+
     // 1. Try Gemini
     if (config.geminiKey || config.aiProvider === 'gemini') {
       try {
@@ -610,6 +642,37 @@ Provide a structured JSON output with:
 5. "suggestedReply": A quick recommended response outline.
 
 Respond ONLY with valid JSON.`
+
+    if (config.openrouterKey || config.aiProvider === 'openrouter') {
+      try {
+        const model = config.aiModel || 'meta-llama/llama-3.3-70b-instruct'
+        const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${config.openrouterKey}`,
+            'HTTP-Referer': 'https://vio.aivry.in',
+            'X-Title': 'Vio CRM',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model: model,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: 'system', content: 'You are an AI assistant analyzing CRM customer communications. Return strictly valid JSON.' },
+              { role: 'user', content: prompt }
+            ]
+          })
+        })
+        const data = await r.json()
+        const text = data.choices?.[0]?.message?.content
+        if (text) {
+          const cleanJson = text.replace(/```json/g, '').replace(/```/g, '').trim()
+          return JSON.parse(cleanJson)
+        }
+      } catch (e) {
+        console.warn('[EmailService:Summary] OpenRouter summary error:', e.message)
+      }
+    }
 
     if (config.geminiKey || config.aiProvider === 'gemini') {
       try {

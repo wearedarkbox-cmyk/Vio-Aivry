@@ -79,10 +79,10 @@
     // 2. Synchronize image src attributes directly for cross-browser reliability
     function syncLogos() {
       const isDark = document.documentElement.classList.contains('dark') ||
-                     document.documentElement.dataset.mode === 'dark' ||
-                     document.documentElement.dataset.theme === 'dark' ||
-                     document.documentElement.getAttribute('data-mode') === 'dark' ||
-                     (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches && !document.documentElement.dataset.mode);
+        document.documentElement.dataset.mode === 'dark' ||
+        document.documentElement.dataset.theme === 'dark' ||
+        document.documentElement.getAttribute('data-mode') === 'dark' ||
+        (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches && !document.documentElement.dataset.mode);
 
       const logos = document.querySelectorAll('img[src*="logo"]');
       logos.forEach(img => {
@@ -468,6 +468,7 @@
                 <label class="text-xs font-semibold text-foreground">AI Provider</label>
                 <select id="cfg-aiProvider" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none">
                   <option value="gemini">Google Gemini (Recommended &amp; Fast)</option>
+                  <option value="openrouter">OpenRouter (All Models &amp; Open Source)</option>
                   <option value="openai">OpenAI (GPT-4o mini)</option>
                   <option value="anthropic">Anthropic Claude</option>
                   <option value="builtin">Built-in Smart Engine</option>
@@ -475,7 +476,27 @@
               </div>
               <div class="space-y-1.5">
                 <label class="text-xs font-semibold text-foreground">AI API Key (Optional if env set)</label>
-                <input id="cfg-aiKey" type="password" placeholder="AIzaSy... or sk-..." class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+                <input id="cfg-aiKey" type="password" placeholder="AIzaSy..., sk-..., or sk-or-v1-..." class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+              </div>
+            </div>
+
+            <div id="cfg-openrouter-model-row" class="hidden space-y-1.5 pt-1">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-semibold text-foreground">OpenRouter Model</label>
+                <span class="text-[10px] text-muted-foreground">Select popular model or enter custom model identifier</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select id="cfg-openrouter-preset" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-xs focus:border-primary focus:outline-none">
+                  <option value="meta-llama/llama-3.3-70b-instruct">Meta Llama 3.3 70B (Fast &amp; Smart)</option>
+                  <option value="deepseek/deepseek-chat">DeepSeek V3 (deepseek-chat)</option>
+                  <option value="deepseek/deepseek-r1">DeepSeek R1 (Reasoning)</option>
+                  <option value="google/gemini-2.0-flash-exp:free">Google Gemini 2.0 Flash (Free)</option>
+                  <option value="anthropic/claude-3.5-sonnet">Anthropic Claude 3.5 Sonnet</option>
+                  <option value="openai/gpt-4o-mini">OpenAI GPT-4o mini</option>
+                  <option value="mistralai/mistral-large-2407">Mistral Large 2407</option>
+                  <option value="custom">Custom Model ID...</option>
+                </select>
+                <input id="cfg-aiModel" type="text" placeholder="e.g. meta-llama/llama-3.3-70b-instruct" value="meta-llama/llama-3.3-70b-instruct" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-xs focus:border-primary focus:outline-none"/>
               </div>
             </div>
 
@@ -531,10 +552,62 @@
         document.getElementById('cfg-aiEnabled').checked = config.aiEnabled !== false;
         document.getElementById('cfg-aiProvider').value = config.aiProvider || 'gemini';
         document.getElementById('cfg-aiPrompt').value = config.aiSystemPrompt || 'You are a professional, helpful customer support representative for Vio CRM. Answer the customer email warmly, concisely, and accurately.';
+        if (config.aiModel) {
+          const aiModelInput = document.getElementById('cfg-aiModel');
+          if (aiModelInput) aiModelInput.value = config.aiModel;
+          const presetSelect = document.getElementById('cfg-openrouter-preset');
+          if (presetSelect) {
+            const matches = Array.from(presetSelect.options).some(o => o.value === config.aiModel);
+            presetSelect.value = matches ? config.aiModel : 'custom';
+          }
+        }
+        if (config.hasOpenrouterKey && config.aiProvider === 'openrouter') {
+          const aiKeyInput = document.getElementById('cfg-aiKey');
+          if (aiKeyInput) aiKeyInput.placeholder = '•••••••• (OpenRouter key saved)';
+        }
       }
     } catch (e) {
       console.warn('Could not load email config:', e);
     }
+
+    // AI Provider & Model switcher
+    const aiProviderEl = document.getElementById('cfg-aiProvider');
+    const openrouterModelRow = document.getElementById('cfg-openrouter-model-row');
+    const openrouterPresetEl = document.getElementById('cfg-openrouter-preset');
+    const aiModelEl = document.getElementById('cfg-aiModel');
+    const aiKeyEl = document.getElementById('cfg-aiKey');
+
+    function updateAIProviderUI() {
+      const p = aiProviderEl?.value || 'gemini';
+      if (p === 'openrouter') {
+        openrouterModelRow?.classList.remove('hidden');
+        if (aiKeyEl && !aiKeyEl.value) aiKeyEl.placeholder = 'sk-or-v1-... (OpenRouter API key)';
+      } else {
+        openrouterModelRow?.classList.add('hidden');
+        if (aiKeyEl && !aiKeyEl.value) {
+          if (p === 'gemini') aiKeyEl.placeholder = 'AIzaSy... (Gemini API key)';
+          else if (p === 'openai') aiKeyEl.placeholder = 'sk-... (OpenAI API key)';
+          else if (p === 'anthropic') aiKeyEl.placeholder = 'sk-ant-... (Anthropic API key)';
+          else aiKeyEl.placeholder = '(No key required for Built-in)';
+        }
+      }
+    }
+
+    aiProviderEl?.addEventListener('change', updateAIProviderUI);
+    updateAIProviderUI();
+
+    openrouterPresetEl?.addEventListener('change', () => {
+      if (openrouterPresetEl.value !== 'custom' && aiModelEl) {
+        aiModelEl.value = openrouterPresetEl.value;
+      }
+    });
+
+    aiModelEl?.addEventListener('input', () => {
+      if (openrouterPresetEl) {
+        const matches = Array.from(openrouterPresetEl.options).some(o => o.value === aiModelEl.value);
+        openrouterPresetEl.value = matches ? aiModelEl.value : 'custom';
+      }
+    });
 
     switchProviderTab(selectedProvider);
 
@@ -596,6 +669,7 @@
         gmailClientId: document.getElementById('cfg-gmailClientId').value.trim(),
         aiEnabled: document.getElementById('cfg-aiEnabled').checked,
         aiProvider: document.getElementById('cfg-aiProvider').value,
+        aiModel: document.getElementById('cfg-aiModel')?.value.trim() || 'meta-llama/llama-3.3-70b-instruct',
         aiSystemPrompt: document.getElementById('cfg-aiPrompt').value.trim()
       };
 
@@ -612,10 +686,11 @@
       if (postmarkToken && !postmarkToken.includes('••••')) payload.postmarkToken = postmarkToken;
 
       const aiKey = document.getElementById('cfg-aiKey')?.value;
-      if (aiKey) {
+      if (aiKey && !aiKey.includes('••••')) {
         if (payload.aiProvider === 'gemini') payload.geminiKey = aiKey;
         if (payload.aiProvider === 'openai') payload.openaiKey = aiKey;
         if (payload.aiProvider === 'anthropic') payload.anthropicKey = aiKey;
+        if (payload.aiProvider === 'openrouter') payload.openrouterKey = aiKey;
       }
 
       try {
@@ -776,13 +851,13 @@
       <!-- Navigation Tabs: Email Chat & Live Inbox vs Past Campaigns vs Communication Summaries -->
       <div class="flex border-b border-border gap-6">
         <button id="tab-btn-chat" type="button" class="border-b-2 border-primary pb-3 text-sm font-semibold text-foreground flex items-center gap-2">
-          ${MAIL_ICON} Email Chat &amp; Live Inbox
+          <span>💬</span> Email Chat &amp; Live Inbox
         </button>
         <button id="tab-btn-campaigns" type="button" class="border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2">
-          ${SEND_ICON} Bulk Broadcasts
+          <span>📢</span> Bulk Broadcasts
         </button>
         <button id="tab-btn-summaries" type="button" class="border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2">
-          ${SPARKLES_ICON} AI Intelligence &amp; Summaries
+          <span>🧠</span> AI Intelligence &amp; Summaries
         </button>
       </div>
 
@@ -1352,7 +1427,7 @@
                 token = item.access_token;
                 break;
               }
-            } catch (e) {}
+            } catch (e) { }
           }
         }
 
@@ -1391,11 +1466,11 @@
   }
 
 
-// Email Chat & Conversations UI Module for Vio CRM
-// Provides WhatsApp-like two-column chat for Email, AI tracking, Takeover controls, and Manual Replying.
+  // Email Chat & Conversations UI Module for Vio CRM
+  // Provides WhatsApp-like two-column chat for Email, AI tracking, Takeover controls, and Manual Replying.
 
-function getEmailChatHtml() {
-  return `
+  function getEmailChatHtml() {
+    return `
     <div id="view-email-chat" class="space-y-4">
       <!-- Search & Filters Header -->
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border bg-card p-3 shadow-xs">
@@ -1450,76 +1525,76 @@ function getEmailChatHtml() {
       </div>
     </div>
   `;
-}
-
-
-// Email Chat and Conversation Management Logic
-
-let emailConversations = [];
-let activeEmailConvId = null;
-let emailChatFilter = 'all';
-let emailSearchQuery = '';
-
-async function loadEmailConversations(autoSelectFirst = true) {
-  try {
-    const res = await fetch('/api/email/conversations');
-    const data = await res.json();
-    emailConversations = data.conversations || [];
-    renderEmailConversationsList();
-
-    if (autoSelectFirst && emailConversations.length > 0 && !activeEmailConvId) {
-      selectEmailConversation(emailConversations[0].id);
-    } else if (activeEmailConvId) {
-      const active = emailConversations.find(c => c.id === activeEmailConvId);
-      if (active) renderEmailThread(active);
-    }
-  } catch (err) {
-    console.error('[EmailChat] Failed to load email conversations:', err);
   }
-}
 
-function renderEmailConversationsList() {
-  const container = document.getElementById('email-conversations-list');
-  const counter = document.getElementById('email-conv-counter');
-  if (!container) return;
 
-  let filtered = emailConversations.filter(c => {
-    // Filter by tab
-    if (emailChatFilter === 'ai' && c.aiAutoReplyDisabled) return false;
-    if (emailChatFilter === 'taken' && !c.aiAutoReplyDisabled) return false;
-    if (emailChatFilter === 'unread' && !c.unread) return false;
+  // Email Chat and Conversation Management Logic
 
-    // Filter by search
-    if (emailSearchQuery) {
-      const q = emailSearchQuery.toLowerCase();
-      const name = (c.contact?.name || '').toLowerCase();
-      const email = (c.contact?.email || '').toLowerCase();
-      const subj = (c.subject || '').toLowerCase();
-      return name.includes(q) || email.includes(q) || subj.includes(q);
+  let emailConversations = [];
+  let activeEmailConvId = null;
+  let emailChatFilter = 'all';
+  let emailSearchQuery = '';
+
+  async function loadEmailConversations(autoSelectFirst = true) {
+    try {
+      const res = await fetch('/api/email/conversations');
+      const data = await res.json();
+      emailConversations = data.conversations || [];
+      renderEmailConversationsList();
+
+      if (autoSelectFirst && emailConversations.length > 0 && !activeEmailConvId) {
+        selectEmailConversation(emailConversations[0].id);
+      } else if (activeEmailConvId) {
+        const active = emailConversations.find(c => c.id === activeEmailConvId);
+        if (active) renderEmailThread(active);
+      }
+    } catch (err) {
+      console.error('[EmailChat] Failed to load email conversations:', err);
     }
-    return true;
-  });
+  }
 
-  if (counter) counter.textContent = filtered.length;
+  function renderEmailConversationsList() {
+    const container = document.getElementById('email-conversations-list');
+    const counter = document.getElementById('email-conv-counter');
+    if (!container) return;
 
-  if (filtered.length === 0) {
-    container.innerHTML = `
+    let filtered = emailConversations.filter(c => {
+      // Filter by tab
+      if (emailChatFilter === 'ai' && c.aiAutoReplyDisabled) return false;
+      if (emailChatFilter === 'taken' && !c.aiAutoReplyDisabled) return false;
+      if (emailChatFilter === 'unread' && !c.unread) return false;
+
+      // Filter by search
+      if (emailSearchQuery) {
+        const q = emailSearchQuery.toLowerCase();
+        const name = (c.contact?.name || '').toLowerCase();
+        const email = (c.contact?.email || '').toLowerCase();
+        const subj = (c.subject || '').toLowerCase();
+        return name.includes(q) || email.includes(q) || subj.includes(q);
+      }
+      return true;
+    });
+
+    if (counter) counter.textContent = filtered.length;
+
+    if (filtered.length === 0) {
+      container.innerHTML = `
       <div class="p-8 text-center text-xs text-muted-foreground">
         No conversations matching filter.
       </div>
     `;
-    return;
-  }
+      return;
+    }
 
-  container.innerHTML = filtered.map(c => {
-    const isSelected = c.id === activeEmailConvId;
-    const lastMsg = c.messages?.[c.messages.length - 1];
-    const lastSnippet = (lastMsg?.body || 'No messages yet').slice(0, 65) + '...';
-    const timeStr = formatRelativeTime(c.lastMessageAt || c.createdAt);
-    const initials = c.contact?.avatar || (c.contact?.name || 'C').slice(0, 2).toUpperCase();
-    const isTakenOver = !!c.aiAutoReplyDisabled;
+    container.innerHTML = filtered.map(c => {
+      const isSelected = c.id === activeEmailConvId;
+      const lastMsg = c.messages?.[c.messages.length - 1];
+      const lastSnippet = (lastMsg?.body || 'No messages yet').slice(0, 65) + '...';
+      const timeStr = formatRelativeTime(c.lastMessageAt || c.createdAt);
+      const initials = c.contact?.avatar || (c.contact?.name || 'C').slice(0, 2).toUpperCase();
+      const isTakenOver = !!c.aiAutoReplyDisabled;
 
-    return `
+      return `
       <div class="conv-card cursor-pointer p-3.5 transition-colors ${isSelected ? 'bg-primary/10 border-l-2 border-l-primary' : 'hover:bg-muted/50'}" data-id="${c.id}">
         <div class="flex items-start gap-3">
           <div class="size-9 rounded-full bg-primary/15 text-primary flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
@@ -1534,14 +1609,14 @@ function renderEmailConversationsList() {
             <p class="text-[11px] text-muted-foreground line-clamp-1 mb-2">${escapeHtml(lastSnippet)}</p>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5">
-                ${isTakenOver 
-                  ? `<span class="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                ${isTakenOver
+          ? `<span class="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
                       <span class="size-1.5 rounded-full bg-amber-500"></span> Taken Over
                      </span>`
-                  : `<span class="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+          : `<span class="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                       <span class="size-1.5 rounded-full bg-emerald-500 animate-pulse"></span> AI Active
                      </span>`
-                }
+        }
                 <span class="text-[10px] text-muted-foreground">${c.messages?.length || 0} msgs</span>
               </div>
               ${c.unread ? '<span class="size-2 rounded-full bg-primary shrink-0" title="Unread message"></span>' : ''}
@@ -1550,33 +1625,33 @@ function renderEmailConversationsList() {
         </div>
       </div>
     `;
-  }).join('');
+    }).join('');
 
-  container.querySelectorAll('.conv-card').forEach(el => {
-    el.addEventListener('click', () => {
-      selectEmailConversation(el.dataset.id);
+    container.querySelectorAll('.conv-card').forEach(el => {
+      el.addEventListener('click', () => {
+        selectEmailConversation(el.dataset.id);
+      });
     });
-  });
-}
+  }
 
-function selectEmailConversation(id) {
-  activeEmailConvId = id;
-  const conv = emailConversations.find(c => c.id === id);
-  if (!conv) return;
+  function selectEmailConversation(id) {
+    activeEmailConvId = id;
+    const conv = emailConversations.find(c => c.id === id);
+    if (!conv) return;
 
-  conv.unread = false;
-  renderEmailConversationsList();
-  renderEmailThread(conv);
-}
+    conv.unread = false;
+    renderEmailConversationsList();
+    renderEmailThread(conv);
+  }
 
-function renderEmailThread(conv) {
-  const container = document.getElementById('email-active-thread-container');
-  if (!container) return;
+  function renderEmailThread(conv) {
+    const container = document.getElementById('email-active-thread-container');
+    if (!container) return;
 
-  const isTakenOver = !!conv.aiAutoReplyDisabled;
-  const summary = conv.summary || {};
+    const isTakenOver = !!conv.aiAutoReplyDisabled;
+    const summary = conv.summary || {};
 
-  container.innerHTML = `
+    container.innerHTML = `
     <!-- Thread Header & Takeover Controls -->
     <div class="p-4 border-b border-border bg-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-2xs">
       <div class="flex items-center gap-3">
@@ -1651,13 +1726,13 @@ function renderEmailThread(conv) {
     <!-- Message Bubble Stream -->
     <div id="email-messages-scroll" class="flex-1 overflow-y-auto p-4 space-y-4 max-h-[380px] bg-muted/10">
       ${(conv.messages || []).map(m => {
-        const isCustomer = m.sender_type === 'customer';
-        const isAi = m.sender_type === 'ai';
-        const isAgent = m.sender_type === 'agent';
-        const time = formatFullTime(m.sentAt);
+      const isCustomer = m.sender_type === 'customer';
+      const isAi = m.sender_type === 'ai';
+      const isAgent = m.sender_type === 'agent';
+      const time = formatFullTime(m.sentAt);
 
-        if (isCustomer) {
-          return `
+      if (isCustomer) {
+        return `
             <div class="flex flex-col items-start max-w-2xl">
               <div class="flex items-center gap-2 mb-1 pl-1">
                 <span class="text-xs font-bold text-foreground">${escapeHtml(m.from || conv.contact?.name)}</span>
@@ -1668,10 +1743,10 @@ function renderEmailThread(conv) {
               </div>
             </div>
           `;
-        }
+      }
 
-        if (isAi) {
-          return `
+      if (isAi) {
+        return `
             <div class="flex flex-col items-end max-w-2xl ml-auto">
               <div class="flex items-center gap-2 mb-1 pr-1">
                 <span class="inline-flex items-center gap-1 text-[10px] font-bold rounded-md bg-purple-500/15 text-purple-600 dark:text-purple-400 px-1.5 py-0.5">
@@ -1684,10 +1759,10 @@ function renderEmailThread(conv) {
               </div>
             </div>
           `;
-        }
+      }
 
-        // Agent Reply
-        return `
+      // Agent Reply
+      return `
           <div class="flex flex-col items-end max-w-2xl ml-auto">
             <div class="flex items-center gap-2 mb-1 pr-1">
               <span class="inline-flex items-center gap-1 text-[10px] font-bold rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5">
@@ -1700,7 +1775,7 @@ function renderEmailThread(conv) {
             </div>
           </div>
         `;
-      }).join('')}
+    }).join('')}
     </div>
 
     <!-- Agent Reply Composer -->
@@ -1731,124 +1806,124 @@ function renderEmailThread(conv) {
     </div>
   `;
 
-  // Scroll to bottom
-  const scrollEl = document.getElementById('email-messages-scroll');
-  if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+    // Scroll to bottom
+    const scrollEl = document.getElementById('email-messages-scroll');
+    if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
 
-  // Takeover handler
-  document.getElementById('btn-takeover-ai')?.addEventListener('click', async () => {
-    try {
-      const res = await fetch(`/api/email/conversations/${conv.id}/takeover`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paused: true, agentName: 'Support Agent' })
-      });
-      const data = await res.json();
-      if (data.success && data.conversation) {
-        const idx = emailConversations.findIndex(c => c.id === conv.id);
-        if (idx !== -1) emailConversations[idx] = data.conversation;
-        renderEmailConversationsList();
-        renderEmailThread(data.conversation);
-        showToast('You took over this conversation. AI auto-reply is now paused for this customer.', 'success');
+    // Takeover handler
+    document.getElementById('btn-takeover-ai')?.addEventListener('click', async () => {
+      try {
+        const res = await fetch(`/api/email/conversations/${conv.id}/takeover`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paused: true, agentName: 'Support Agent' })
+        });
+        const data = await res.json();
+        if (data.success && data.conversation) {
+          const idx = emailConversations.findIndex(c => c.id === conv.id);
+          if (idx !== -1) emailConversations[idx] = data.conversation;
+          renderEmailConversationsList();
+          renderEmailThread(data.conversation);
+          showToast('You took over this conversation. AI auto-reply is now paused for this customer.', 'success');
+        }
+      } catch (e) {
+        alert('Failed to take over: ' + e.message);
       }
-    } catch (e) {
-      alert('Failed to take over: ' + e.message);
-    }
-  });
+    });
 
-  // Handback handler
-  document.getElementById('btn-handback-ai')?.addEventListener('click', async () => {
-    try {
-      const res = await fetch(`/api/email/conversations/${conv.id}/takeover`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paused: false })
-      });
-      const data = await res.json();
-      if (data.success && data.conversation) {
-        const idx = emailConversations.findIndex(c => c.id === conv.id);
-        if (idx !== -1) emailConversations[idx] = data.conversation;
-        renderEmailConversationsList();
-        renderEmailThread(data.conversation);
-        showToast('Handed back to AI. Automated replies resumed.', 'info');
+    // Handback handler
+    document.getElementById('btn-handback-ai')?.addEventListener('click', async () => {
+      try {
+        const res = await fetch(`/api/email/conversations/${conv.id}/takeover`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paused: false })
+        });
+        const data = await res.json();
+        if (data.success && data.conversation) {
+          const idx = emailConversations.findIndex(c => c.id === conv.id);
+          if (idx !== -1) emailConversations[idx] = data.conversation;
+          renderEmailConversationsList();
+          renderEmailThread(data.conversation);
+          showToast('Handed back to AI. Automated replies resumed.', 'info');
+        }
+      } catch (e) {
+        alert('Failed to hand back to AI: ' + e.message);
       }
-    } catch (e) {
-      alert('Failed to hand back to AI: ' + e.message);
-    }
-  });
+    });
 
-  // AI Draft generator
-  document.getElementById('btn-generate-ai-draft')?.addEventListener('click', async () => {
-    const btn = document.getElementById('btn-generate-ai-draft');
-    btn.disabled = true;
-    btn.textContent = 'Generating AI draft...';
-    try {
-      const res = await fetch(`/api/email/conversations/${conv.id}/draft`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({})
-      });
-      const data = await res.json();
-      if (data.draft) {
-        document.getElementById('agent-reply-input').value = data.draft;
-        showToast('AI draft generated based on conversation history!', 'success');
+    // AI Draft generator
+    document.getElementById('btn-generate-ai-draft')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-generate-ai-draft');
+      btn.disabled = true;
+      btn.textContent = 'Generating AI draft...';
+      try {
+        const res = await fetch(`/api/email/conversations/${conv.id}/draft`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (data.draft) {
+          document.getElementById('agent-reply-input').value = data.draft;
+          showToast('AI draft generated based on conversation history!', 'success');
+        }
+      } catch (e) {
+        alert('Error drafting: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<svg class="size-3.5 text-purple-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg> Generate AI Draft`;
       }
-    } catch (e) {
-      alert('Error drafting: ' + e.message);
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = `<svg class="size-3.5 text-purple-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg> Generate AI Draft`;
-    }
-  });
+    });
 
-  document.getElementById('btn-clear-draft')?.addEventListener('click', () => {
-    document.getElementById('agent-reply-input').value = '';
-  });
+    document.getElementById('btn-clear-draft')?.addEventListener('click', () => {
+      document.getElementById('agent-reply-input').value = '';
+    });
 
-  // Send manual agent reply
-  document.getElementById('btn-send-agent-reply')?.addEventListener('click', async () => {
-    const text = document.getElementById('agent-reply-input').value.trim();
-    if (!text) {
-      alert('Please type a reply message before sending.');
-      return;
-    }
-
-    const btn = document.getElementById('btn-send-agent-reply');
-    btn.disabled = true;
-    btn.textContent = 'Sending...';
-
-    try {
-      const res = await fetch(`/api/email/conversations/${conv.id}/reply`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, agentName: 'Support Agent' })
-      });
-      const data = await res.json();
-      if (data.success && data.conversation) {
-        const idx = emailConversations.findIndex(c => c.id === conv.id);
-        if (idx !== -1) emailConversations[idx] = data.conversation;
-        renderEmailConversationsList();
-        renderEmailThread(data.conversation);
-        showToast(`Email reply sent to \${conv.contact?.email}!`, 'success');
-      } else {
-        alert(data.error || 'Failed to send reply');
+    // Send manual agent reply
+    document.getElementById('btn-send-agent-reply')?.addEventListener('click', async () => {
+      const text = document.getElementById('agent-reply-input').value.trim();
+      if (!text) {
+        alert('Please type a reply message before sending.');
+        return;
       }
-    } catch (e) {
-      alert('Send error: ' + e.message);
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = `<svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg> Send Email Reply`;
-    }
-  });
-}
 
-function openSimulateInboundModal() {
-  document.getElementById('simulate-email-modal')?.remove();
+      const btn = document.getElementById('btn-send-agent-reply');
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
 
-  const modal = document.createElement('div');
-  modal.id = 'simulate-email-modal';
-  modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in-50';
-  modal.innerHTML = `
+      try {
+        const res = await fetch(`/api/email/conversations/${conv.id}/reply`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, agentName: 'Support Agent' })
+        });
+        const data = await res.json();
+        if (data.success && data.conversation) {
+          const idx = emailConversations.findIndex(c => c.id === conv.id);
+          if (idx !== -1) emailConversations[idx] = data.conversation;
+          renderEmailConversationsList();
+          renderEmailThread(data.conversation);
+          showToast(`Email reply sent to \${conv.contact?.email}!`, 'success');
+        } else {
+          alert(data.error || 'Failed to send reply');
+        }
+      } catch (e) {
+        alert('Send error: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg> Send Email Reply`;
+      }
+    });
+  }
+
+  function openSimulateInboundModal() {
+    document.getElementById('simulate-email-modal')?.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'simulate-email-modal';
+    modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in-50';
+    modal.innerHTML = `
     <div class="relative w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-xl space-y-4">
       <div class="flex items-center justify-between border-b border-border pb-3">
         <h3 class="text-base font-bold text-foreground flex items-center gap-2">
@@ -1893,78 +1968,77 @@ Marcus Vance</textarea>
     </div>
   `;
 
-  document.body.appendChild(modal);
+    document.body.appendChild(modal);
 
-  document.getElementById('btn-close-sim-modal')?.addEventListener('click', () => modal.remove());
-  document.getElementById('btn-cancel-sim')?.addEventListener('click', () => modal.remove());
+    document.getElementById('btn-close-sim-modal')?.addEventListener('click', () => modal.remove());
+    document.getElementById('btn-cancel-sim')?.addEventListener('click', () => modal.remove());
 
-  document.getElementById('sim-email-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById('btn-submit-sim');
-    btn.disabled = true;
-    btn.textContent = 'Processing & running AI...';
+    document.getElementById('sim-email-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btn-submit-sim');
+      btn.disabled = true;
+      btn.textContent = 'Processing & running AI...';
 
-    const payload = {
-      from: document.getElementById('sim-from-email').value.trim(),
-      name: document.getElementById('sim-from-name').value.trim(),
-      subject: document.getElementById('sim-subject').value.trim(),
-      body: document.getElementById('sim-body').value.trim()
-    };
+      const payload = {
+        from: document.getElementById('sim-from-email').value.trim(),
+        name: document.getElementById('sim-from-name').value.trim(),
+        subject: document.getElementById('sim-subject').value.trim(),
+        body: document.getElementById('sim-body').value.trim()
+      };
 
-    try {
-      const res = await fetch('/api/email/conversations/simulate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      modal.remove();
+      try {
+        const res = await fetch('/api/email/conversations/simulate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        modal.remove();
 
-      if (data.status === 'success' && data.conversation) {
-        showToast('Inbound email received! AI auto-reply and summary processed.', 'success');
-        activeEmailConvId = data.conversation.id;
-        await loadEmailConversations(false);
-        renderEmailThread(data.conversation);
-      } else {
-        alert(data.error || 'Failed to simulate email');
+        if (data.status === 'success' && data.conversation) {
+          showToast('Inbound email received! AI auto-reply and summary processed.', 'success');
+          activeEmailConvId = data.conversation.id;
+          await loadEmailConversations(false);
+          renderEmailThread(data.conversation);
+        } else {
+          alert(data.error || 'Failed to simulate email');
+        }
+      } catch (err) {
+        alert('Error simulating: ' + err.message);
       }
-    } catch (err) {
-      alert('Error simulating: ' + err.message);
-    }
-  });
-}
+    });
+  }
 
-function showToast(msg, type = 'info') {
-  const toast = document.createElement('div');
-  toast.className = `fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg animate-in slide-in-from-bottom-5 duration-200 ${
-    type === 'success' ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-card text-foreground border-border'
-  }`;
-  toast.innerHTML = `<span>✓</span><span>${escapeHtml(msg)}</span>`;
-  document.body.appendChild(toast);
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transition = 'opacity 0.3s ease';
-    setTimeout(() => toast.remove(), 300);
-  }, 3500);
-}
+  function showToast(msg, type = 'info') {
+    const toast = document.createElement('div');
+    toast.className = `fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg animate-in slide-in-from-bottom-5 duration-200 ${type === 'success' ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-card text-foreground border-border'
+      }`;
+    toast.innerHTML = `<span>✓</span><span>${escapeHtml(msg)}</span>`;
+    document.body.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transition = 'opacity 0.3s ease';
+      setTimeout(() => toast.remove(), 300);
+    }, 3500);
+  }
 
-function formatRelativeTime(isoStr) {
-  if (!isoStr) return '';
-  const diff = Date.now() - new Date(isoStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
-}
+  function formatRelativeTime(isoStr) {
+    if (!isoStr) return '';
+    const diff = Date.now() - new Date(isoStr).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    return `${days}d ago`;
+  }
 
-function formatFullTime(isoStr) {
-  if (!isoStr) return '';
-  const d = new Date(isoStr);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ', ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
+  function formatFullTime(isoStr) {
+    if (!isoStr) return '';
+    const d = new Date(isoStr);
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ', ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
 
 
   function initEmailChatEvents() {
