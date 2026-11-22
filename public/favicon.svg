@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="vioGrad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+    <filter id="subtleGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#047857" flood-opacity="0.25" />
+    </filter>
+  </defs>
+  
+  <!-- Sleek rounded emerald background badge for sharp contrast in all browser tab themes (dark & light) -->
+  <rect width="64" height="64" rx="16" fill="url(#vioGrad)" />
+  
+  <!-- High-contrast crisp Vio "V" Mark -->
+  <path
+    d="M19 21.5C19 20.12 20.12 19 21.5 19C22.42 19 23.24 19.5 23.66 20.29L32 36.3L40.34 20.29C40.76 19.5 41.58 19 42.5 19C43.88 19 45 20.12 45 21.5C45 21.96 44.87 22.39 44.66 22.76L34.16 43.08C33.24 44.86 30.76 44.86 29.84 43.08L19.34 22.76C19.13 22.39 19 21.96 19 21.5Z"
+    fill="#FFFFFF"
+    filter="url(#subtleGlow)"
+  />
+  
+  <!-- Brand Accent Dot -->
+  <circle cx="43.5" cy="18.5" r="3.5" fill="#34D399" />
+</svg>

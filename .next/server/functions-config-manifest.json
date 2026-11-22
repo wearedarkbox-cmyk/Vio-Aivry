@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "functions": {
+    "/api/v1/broadcasts": {
+      "maxDuration": 60
+    },
+    "/api/whatsapp/webhook": {
+      "maxDuration": 60
+    }
+  }
+}
