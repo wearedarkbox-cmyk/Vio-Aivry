@@ -14,7 +14,7 @@ const automationsHandler = require('./automations-handler')
 const flowsHandler = require('./flows-handler')
 
 // Scripts and styles injected into HTML responses
-const CACHE_VERSION = 'v=2.3.4_' + Date.now()
+const CACHE_VERSION = 'v=2.3.5_' + Date.now()
 const HEAD_TAGS = '<link rel="preload" href="/logo-dark.png" as="image"><style id="vio-theme-css">html.dark img[src*="logo.png"], html[data-mode="dark"] img[src*="logo.png"], html[data-theme="dark"] img[src*="logo.png"], .dark img[src*="logo.png"] { content: url("/logo-dark.png") !important; }</style>'
 const SCRIPT_TAGS = `<script src="/password-toggle.js?${CACHE_VERSION}" defer></script><script src="/vio-enhancements.js?${CACHE_VERSION}" defer></script>`
 

@@ -70,6 +70,11 @@ class EmailRouter {
         return res.end(JSON.stringify({ conversations: emailService.getConversations() }))
       }
 
+      if (req.method === 'DELETE' && pathname === '/api/email/conversations') {
+        emailService.clearAllConversations()
+        return res.end(JSON.stringify({ success: true, message: 'All conversations and history cleared' }))
+      }
+
       const convMatch = pathname.match(/^\/api\/email\/conversations\/([a-zA-Z0-9_\-]+)$/)
       if (req.method === 'GET' && convMatch) {
         const conv = emailService.getConversation(convMatch[1])

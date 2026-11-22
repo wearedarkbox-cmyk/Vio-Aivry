@@ -736,170 +736,12 @@ Respond ONLY with valid JSON.`
     try {
       if (fs.existsSync(CONVERSATIONS_FILE)) {
         const data = JSON.parse(fs.readFileSync(CONVERSATIONS_FILE, 'utf8'))
-        if (Array.isArray(data) && data.length > 0) return data
+        if (Array.isArray(data)) return data
       }
     } catch (e) {
       console.warn('[EmailService] Error loading conversations:', e.message)
     }
-
-    const defaultSeed = [
-      {
-        id: 'conv_sarah_jenkins',
-        contact: {
-          name: 'Sarah Jenkins',
-          email: 'sarah.jenkins@acmecorp.com',
-          company: 'Acme Corporation',
-          avatar: 'SJ'
-        },
-        subject: 'Inquiry about Vio Enterprise Pricing & Integrations',
-        channel: 'email',
-        status: 'open',
-        aiAutoReplyDisabled: false,
-        assignedAgent: null,
-        unread: false,
-        createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-        lastMessageAt: new Date(Date.now() - 3600000 * 1.8).toISOString(),
-        summary: {
-          summary: 'Sarah is inquiring about enterprise pricing tiers, WhatsApp API message limits, and CRM webhook integrations for Acme Corp.',
-          intent: 'Pricing & Enterprise Sales',
-          sentiment: 'High Intent / Positive',
-          actionItems: [
-            'Send custom enterprise quote for 50+ seats',
-            'Provide WhatsApp Cloud API integration documentation',
-            'Offer scheduled product demo call with sales engineer'
-          ],
-          suggestedReply: 'Thank you for reaching out, Sarah! Our enterprise tier starts at $499/mo for up to 50 seats with full webhook automation.'
-        },
-        messages: [
-          {
-            id: 'msg_sj_1',
-            sender_type: 'customer',
-            from: 'Sarah Jenkins <sarah.jenkins@acmecorp.com>',
-            to: 'support@vio.aivry.in',
-            subject: 'Inquiry about Vio Enterprise Pricing & Integrations',
-            body: 'Hello Vio Team,\n\nWe are looking to migrate our customer communications to Vio CRM. Could you share your enterprise pricing plans for a team of 45 agents, and confirm if your WhatsApp and Email multi-channel broadcasts support custom webhooks?\n\nLooking forward to hearing from you,\nSarah Jenkins\nDirector of Operations, Acme Corp',
-            sentAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-            status: 'received'
-          },
-          {
-            id: 'msg_sj_2',
-            sender_type: 'ai',
-            from: 'Vio AI Assistant <support@vio.aivry.in>',
-            to: 'sarah.jenkins@acmecorp.com',
-            subject: 'Re: Inquiry about Vio Enterprise Pricing & Integrations',
-            body: 'Hi Sarah,\n\nThank you for reaching out to Vio CRM! We would love to support Acme Corp\'s multi-channel communications.\n\nOur Enterprise tier supports unlimited agent seats, high-throughput WhatsApp Cloud API messaging, and native transactional email with full webhook delivery.\n\nCould you let us know your estimated monthly message volume so we can prepare a tailored proposal for your team?\n\nWarm regards,\nVio AI Support Assistant',
-            sentAt: new Date(Date.now() - 3600000 * 1.8).toISOString(),
-            status: 'sent'
-          }
-        ]
-      },
-      {
-        id: 'conv_michael_chang',
-        contact: {
-          name: 'Michael Chang',
-          email: 'm.chang@techflow.io',
-          company: 'TechFlow Systems',
-          avatar: 'MC'
-        },
-        subject: 'Urgent: Webhook delivery failure on endpoint',
-        channel: 'email',
-        status: 'open',
-        aiAutoReplyDisabled: true,
-        assignedAgent: 'Support Lead',
-        takenOverAt: new Date(Date.now() - 1800000).toISOString(),
-        unread: false,
-        createdAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-        lastMessageAt: new Date(Date.now() - 1200000).toISOString(),
-        summary: {
-          summary: 'Michael reported webhook 500 errors on their production endpoint. A human agent took over to debug server payloads.',
-          intent: 'Technical Support & Incident',
-          sentiment: 'Urgent',
-          actionItems: [
-            'Inspect webhook payload logs for techflow.io endpoint',
-            'Verify SSL handshake and timeout configuration',
-            'Send curl reproduction command'
-          ],
-          suggestedReply: 'We have updated your webhook timeout to 15s and verified retry delivery.'
-        },
-        messages: [
-          {
-            id: 'msg_mc_1',
-            sender_type: 'customer',
-            from: 'Michael Chang <m.chang@techflow.io>',
-            to: 'support@vio.aivry.in',
-            subject: 'Urgent: Webhook delivery failure on endpoint',
-            body: 'Hi support,\n\nOur server started receiving 500 responses on our incoming webhook endpoint about 30 minutes ago. Can someone please look into this right away?',
-            sentAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-            status: 'received'
-          },
-          {
-            id: 'msg_mc_2',
-            sender_type: 'agent',
-            from: 'Support Lead <support@vio.aivry.in>',
-            to: 'm.chang@techflow.io',
-            subject: 'Re: Urgent: Webhook delivery failure on endpoint',
-            body: 'Hi Michael,\n\nI have taken over this ticket directly. I inspected the delivery logs and found that the endpoint was returning a 301 redirect before erroring. We updated the destination URL without trailing slash and confirmed successful delivery on the last 4 retries.\n\nPlease check your server logs and let me know if everything is running smoothly.',
-            sentAt: new Date(Date.now() - 1200000).toISOString(),
-            status: 'sent'
-          }
-        ]
-      },
-      {
-        id: 'conv_elena_rostova',
-        contact: {
-          name: 'Elena Rostova',
-          email: 'elena@designhub.co',
-          company: 'DesignHub Studio',
-          avatar: 'ER'
-        },
-        subject: 'Scheduling a product demo for next Tuesday',
-        channel: 'email',
-        status: 'open',
-        aiAutoReplyDisabled: false,
-        assignedAgent: null,
-        unread: true,
-        createdAt: new Date(Date.now() - 3600000 * 1).toISOString(),
-        lastMessageAt: new Date(Date.now() - 3600000 * 0.9).toISOString(),
-        summary: {
-          summary: 'Elena requested a 30-minute demonstration of Vio CRM for her design agency.',
-          intent: 'Product Demo Scheduling',
-          sentiment: 'Enthusiastic',
-          actionItems: [
-            'Send calendar booking link for Tuesday 2 PM',
-            'Prepare demo highlights: templates, AI auto-replies, and broadcasts'
-          ],
-          suggestedReply: 'We would love to show you around! How about Tuesday at 2:00 PM EST?'
-        },
-        messages: [
-          {
-            id: 'msg_er_1',
-            sender_type: 'customer',
-            from: 'Elena Rostova <elena@designhub.co>',
-            to: 'support@vio.aivry.in',
-            subject: 'Scheduling a product demo for next Tuesday',
-            body: 'Good morning,\n\nOur team is interested in testing Vio CRM for both client newsletters and automated support replies. Is someone available next Tuesday afternoon for a quick 30-minute demo?\n\nThank you,\nElena',
-            sentAt: new Date(Date.now() - 3600000 * 1).toISOString(),
-            status: 'received'
-          },
-          {
-            id: 'msg_er_2',
-            sender_type: 'ai',
-            from: 'Vio AI Assistant <support@vio.aivry.in>',
-            to: 'elena@designhub.co',
-            subject: 'Re: Scheduling a product demo for next Tuesday',
-            body: 'Hello Elena,\n\nWe would be thrilled to show you and the DesignHub team around Vio CRM!\n\nTuesday afternoon works great for us. Would 2:00 PM or 3:30 PM EST work better for your schedule? Alternatively, feel free to pick any slot that fits your team.\n\nBest regards,\nVio AI Assistant',
-            sentAt: new Date(Date.now() - 3600000 * 0.9).toISOString(),
-            status: 'sent'
-          }
-        ]
-      }
-    ]
-
-    try {
-      fs.writeFileSync(CONVERSATIONS_FILE, JSON.stringify(defaultSeed, null, 2), 'utf8')
-    } catch (e) {}
-
-    return defaultSeed
+    return []
   }
 
   saveConversations() {
@@ -1026,6 +868,14 @@ Respond ONLY with valid JSON.`
       return true
     }
     return false
+  }
+
+  clearAllConversations() {
+    this.conversations = []
+    this.history = []
+    this.saveConversations()
+    this.saveHistory()
+    return true
   }
 
 

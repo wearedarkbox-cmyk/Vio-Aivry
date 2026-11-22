@@ -1642,7 +1642,11 @@
     if (filtered.length === 0) {
       container.innerHTML = `
       <div class="p-8 text-center text-xs text-muted-foreground">
-        No conversations matching filter.
+        <div class="mx-auto size-10 rounded-xl bg-muted/60 flex items-center justify-center mb-2 text-muted-foreground/70">
+          <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+        </div>
+        <p class="font-medium text-foreground">No email conversations yet</p>
+        <p class="mt-1 text-[11px] text-muted-foreground">Inbound emails received via webhook or test simulations will appear here in real time.</p>
       </div>
     `;
       return;
