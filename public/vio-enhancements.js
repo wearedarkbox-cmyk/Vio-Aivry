@@ -1,28 +1,1009 @@
 (function () {
   'use strict';
 
-  // 1. Enforce 5-User Limit on /signup
-  if (window.location.pathname === '/signup' || window.location.pathname.startsWith('/signup/')) {
-    initSignupLimitGuard();
-  }
+  // SVGs for UI
+  const MAIL_ICON = '<svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>';
+  const SPARKLES_ICON = '<svg class="size-4 shrink-0 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>';
+  const SEND_ICON = '<svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>';
+  const CHECK_ICON = '<svg class="size-4 shrink-0 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
 
-  // 2. Account Deletion on /settings (Profile tab)
-  if (window.location.pathname === '/settings' || window.location.pathname.startsWith('/settings/')) {
-    initAccountDeletionOption();
-  }
+  // Page Routing & Observers
+  function routeCheck() {
+    const path = window.location.pathname;
 
-  // Also support SPA route transitions
-  window.addEventListener('popstate', function () {
-    if (window.location.pathname.startsWith('/signup')) {
+    // Global: inject Email Hub into Sidebar
+    initSidebarEmailNav();
+
+    // 1. /signup: Enforce 5-User Limit
+    if (path === '/signup' || path.startsWith('/signup/')) {
       initSignupLimitGuard();
     }
-    if (window.location.pathname.startsWith('/settings')) {
+
+    // 2. /settings: Profile Delete & Mail Connection Tab
+    if (path === '/settings' || path.startsWith('/settings/')) {
       initAccountDeletionOption();
+      initSettingsEmailTab();
     }
+
+    // 3. /broadcasts: Email Broadcasts & AI Summaries
+    if (path === '/broadcasts' || path.startsWith('/broadcasts/')) {
+      initBroadcastsEmailHub();
+    }
+  }
+
+  // Initial and route transitions
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', routeCheck);
+  } else {
+    routeCheck();
+  }
+
+  window.addEventListener('popstate', routeCheck);
+  window.addEventListener('pushstate', routeCheck);
+
+  const globalObserver = new MutationObserver(() => {
+    routeCheck();
   });
+  globalObserver.observe(document.body, { childList: true, subtree: true });
 
   // -------------------------------------------------------------
-  // Feature: 5-User Signup Limit Guard
+  // Feature 1: Sidebar "Email Hub" Navigation
+  // -------------------------------------------------------------
+  function initSidebarEmailNav() {
+    const sidebarNav = document.querySelector('aside nav ul');
+    if (!sidebarNav) return;
+
+    if (document.getElementById('nav-email-hub')) {
+      // Update active state
+      const isEmailActive = window.location.pathname === '/broadcasts' && new URLSearchParams(window.location.search).get('channel') === 'email';
+      const link = document.querySelector('#nav-email-hub a');
+      if (link) {
+        if (isEmailActive) {
+          link.className = 'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-200 bg-primary text-primary-foreground shadow-sm';
+        } else {
+          link.className = 'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground';
+        }
+      }
+      return;
+    }
+
+    // Find "Broadcasts" link in sidebar to insert right after it
+    const broadcastLink = sidebarNav.querySelector('a[href="/broadcasts"]');
+    const li = document.createElement('li');
+    li.id = 'nav-email-hub';
+    const isEmailActive = window.location.pathname === '/broadcasts' && new URLSearchParams(window.location.search).get('channel') === 'email';
+
+    li.innerHTML = `
+      <a href="/broadcasts?channel=email" class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${isEmailActive ? 'bg-primary text-primary-foreground shadow-sm font-semibold' : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}">
+        <svg class="h-[18px] w-[18px] transition-colors shrink-0 ${isEmailActive ? 'text-primary-foreground' : 'text-muted-foreground group-hover:text-primary'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+        </svg>
+        <span class="flex-1 truncate">Email Hub</span>
+        <span class="rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-primary/20 text-primary">New</span>
+      </a>
+    `;
+
+    if (broadcastLink && broadcastLink.parentElement) {
+      broadcastLink.parentElement.parentNode.insertBefore(li, broadcastLink.parentElement.nextSibling);
+    } else {
+      sidebarNav.appendChild(li);
+    }
+  }
+
+  // -------------------------------------------------------------
+  // Feature 2: Settings "Mail Connection" Configuration Tab
+  // -------------------------------------------------------------
+  function initSettingsEmailTab() {
+    const nav = document.querySelector('nav[aria-label="Settings sections"]');
+    if (!nav) return;
+
+    // Check if Email tab already exists in Settings navigation
+    let emailTabBtn = document.getElementById('settings-tab-email');
+    if (!emailTabBtn) {
+      emailTabBtn = document.createElement('button');
+      emailTabBtn.id = 'settings-tab-email';
+      emailTabBtn.type = 'button';
+      emailTabBtn.className = 'flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors lg:w-full text-muted-foreground hover:bg-muted hover:text-foreground';
+      emailTabBtn.innerHTML = `
+        <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+        </svg>
+        <span class="flex-1">Mail Connection</span>
+        <span class="inline-flex items-center rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">Active</span>
+      `;
+
+      emailTabBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', 'email');
+        window.history.pushState({}, '', url.toString());
+        routeCheck();
+      });
+
+      // Insert under Workspace group or at the end
+      nav.appendChild(emailTabBtn);
+    }
+
+    const currentTab = new URLSearchParams(window.location.search).get('tab');
+    const isEmailTab = currentTab === 'email';
+
+    // Highlight button
+    if (isEmailTab) {
+      emailTabBtn.className = 'flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors lg:w-full bg-primary-soft text-primary font-semibold';
+    } else {
+      emailTabBtn.className = 'flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors lg:w-full text-muted-foreground hover:bg-muted hover:text-foreground';
+    }
+
+    // Toggle Panels
+    const contentContainer = document.querySelector('.lg\\:grid-cols-\\[236px_minmax\\(0\\,1fr\\)\\] > div.min-w-0');
+    if (!contentContainer) return;
+
+    let emailPanel = document.getElementById('vio-email-settings-panel');
+
+    if (isEmailTab) {
+      // Hide children of contentContainer except emailPanel
+      Array.from(contentContainer.children).forEach(child => {
+        if (child.id !== 'vio-email-settings-panel') {
+          child.style.display = 'none';
+        }
+      });
+
+      if (!emailPanel) {
+        emailPanel = document.createElement('div');
+        emailPanel.id = 'vio-email-settings-panel';
+        emailPanel.className = 'space-y-6 animate-in fade-in-50';
+        contentContainer.appendChild(emailPanel);
+        renderMailConnectionPanel(emailPanel);
+      } else {
+        emailPanel.style.display = 'block';
+      }
+    } else {
+      if (emailPanel) emailPanel.style.display = 'none';
+      Array.from(contentContainer.children).forEach(child => {
+        if (child.id !== 'vio-email-settings-panel') {
+          child.style.display = '';
+        }
+      });
+    }
+  }
+
+  async function renderMailConnectionPanel(container) {
+    container.innerHTML = `
+      <div class="rounded-2xl border border-border bg-card p-6 shadow-sm">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border/80 pb-5">
+          <div>
+            <h2 class="text-xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+              ${MAIL_ICON} Mail Connection & AI Auto-Reply
+            </h2>
+            <p class="text-sm text-muted-foreground mt-1">
+              Configure your outbound email service (Hostinger, Gmail, Resend, SendGrid) and AI auto-reply engine.
+            </p>
+          </div>
+          <div id="email-status-pill" class="flex items-center gap-2 self-start rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            Online & Ready
+          </div>
+        </div>
+
+        <!-- Provider Selection Tabs -->
+        <div class="mt-6">
+          <label class="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">Select Email Service Provider</label>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-5" id="provider-selector">
+            <button type="button" data-provider="smtp" class="provider-btn flex flex-col items-center gap-1.5 rounded-xl border border-primary bg-primary/5 p-3 text-center transition-all">
+              <span class="text-xs font-bold text-foreground">Hostinger / SMTP</span>
+              <span class="text-[10px] text-muted-foreground">Custom / cPanel</span>
+            </button>
+            <button type="button" data-provider="resend" class="provider-btn flex flex-col items-center gap-1.5 rounded-xl border border-border bg-muted/40 p-3 text-center transition-all hover:bg-muted">
+              <span class="text-xs font-bold text-foreground">Resend</span>
+              <span class="text-[10px] text-muted-foreground">High Deliverability</span>
+            </button>
+            <button type="button" data-provider="sendgrid" class="provider-btn flex flex-col items-center gap-1.5 rounded-xl border border-border bg-muted/40 p-3 text-center transition-all hover:bg-muted">
+              <span class="text-xs font-bold text-foreground">SendGrid</span>
+              <span class="text-[10px] text-muted-foreground">Twilio Cloud</span>
+            </button>
+            <button type="button" data-provider="postmark" class="provider-btn flex flex-col items-center gap-1.5 rounded-xl border border-border bg-muted/40 p-3 text-center transition-all hover:bg-muted">
+              <span class="text-xs font-bold text-foreground">Postmark</span>
+              <span class="text-[10px] text-muted-foreground">Fastest Transit</span>
+            </button>
+            <button type="button" data-provider="gmail" class="provider-btn flex flex-col items-center gap-1.5 rounded-xl border border-border bg-muted/40 p-3 text-center transition-all hover:bg-muted">
+              <span class="text-xs font-bold text-foreground">Gmail API</span>
+              <span class="text-[10px] text-muted-foreground">Google OAuth</span>
+            </button>
+          </div>
+        </div>
+
+        <form id="email-config-form" class="mt-6 space-y-5">
+          <!-- SMTP Fields -->
+          <div id="fields-smtp" class="provider-fields space-y-4">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div class="space-y-1.5">
+                <label class="text-xs font-semibold text-foreground">SMTP Host</label>
+                <input id="cfg-smtpHost" type="text" placeholder="smtp.hostinger.com" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-semibold text-foreground">SMTP Port</label>
+                <input id="cfg-smtpPort" type="number" placeholder="465" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+              </div>
+              <div class="flex items-center gap-2 pt-6">
+                <input id="cfg-smtpSecure" type="checkbox" checked class="h-4 w-4 rounded text-primary focus:ring-primary"/>
+                <label for="cfg-smtpSecure" class="text-xs font-semibold text-foreground">Use SSL / TLS</label>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div class="space-y-1.5">
+                <label class="text-xs font-semibold text-foreground">SMTP Username / Email</label>
+                <input id="cfg-smtpUser" type="text" placeholder="info@vio.aivry.in" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-semibold text-foreground">SMTP Password</label>
+                <input id="cfg-smtpPass" type="password" placeholder="••••••••" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-foreground">Default Sender (From Address)</label>
+              <input id="cfg-smtpFrom" type="text" placeholder="Vio CRM &lt;noreply@vio.aivry.in&gt;" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+            </div>
+          </div>
+
+          <!-- Resend Fields -->
+          <div id="fields-resend" class="provider-fields space-y-4 hidden">
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-foreground">Resend API Key</label>
+              <input id="cfg-resendApiKey" type="password" placeholder="re_123456789..." class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-foreground">From Address (Verified Domain)</label>
+              <input id="cfg-resendFrom" type="text" placeholder="Vio CRM &lt;updates@yourdomain.com&gt;" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+            </div>
+          </div>
+
+          <!-- SendGrid Fields -->
+          <div id="fields-sendgrid" class="provider-fields space-y-4 hidden">
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-foreground">SendGrid API Key</label>
+              <input id="cfg-sendgridApiKey" type="password" placeholder="SG.xxxxxxxx..." class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-foreground">From Address (Single Sender)</label>
+              <input id="cfg-sendgridFrom" type="text" placeholder="support@yourdomain.com" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+            </div>
+          </div>
+
+          <!-- Postmark Fields -->
+          <div id="fields-postmark" class="provider-fields space-y-4 hidden">
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-foreground">Postmark Server Token</label>
+              <input id="cfg-postmarkToken" type="password" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-foreground">From Address</label>
+              <input id="cfg-postmarkFrom" type="text" placeholder="support@yourdomain.com" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+            </div>
+          </div>
+
+          <!-- Gmail API Fields -->
+          <div id="fields-gmail" class="provider-fields space-y-4 hidden">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div class="space-y-1.5">
+                <label class="text-xs font-semibold text-foreground">OAuth Client ID</label>
+                <input id="cfg-gmailClientId" type="text" placeholder="xxx.apps.googleusercontent.com" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-semibold text-foreground">OAuth Client Secret</label>
+                <input id="cfg-gmailClientSecret" type="password" placeholder="••••••••" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-foreground">Refresh Token</label>
+              <input id="cfg-gmailRefreshToken" type="password" placeholder="1//0xxxx..." class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+            </div>
+          </div>
+
+          <!-- AI Auto-Reply & Summaries Section -->
+          <div class="rounded-xl border border-border/80 bg-muted/30 p-4 space-y-4 mt-6">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
+                  ${SPARKLES_ICON} AI Auto-Reply &amp; Communication Summaries
+                </h3>
+                <p class="text-xs text-muted-foreground mt-0.5">Automatically reply to incoming customer emails and synthesize thread summaries.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <input id="cfg-aiEnabled" type="checkbox" checked class="h-4 w-4 rounded text-primary focus:ring-primary"/>
+                <label for="cfg-aiEnabled" class="text-xs font-semibold text-foreground">Enable AI</label>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-2">
+              <div class="space-y-1.5">
+                <label class="text-xs font-semibold text-foreground">AI Provider</label>
+                <select id="cfg-aiProvider" class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none">
+                  <option value="gemini">Google Gemini (Recommended &amp; Fast)</option>
+                  <option value="openai">OpenAI (GPT-4o mini)</option>
+                  <option value="anthropic">Anthropic Claude</option>
+                  <option value="builtin">Built-in Smart Engine</option>
+                </select>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-semibold text-foreground">AI API Key (Optional if env set)</label>
+                <input id="cfg-aiKey" type="password" placeholder="AIzaSy... or sk-..." class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-foreground">AI Agent Persona / System Prompt</label>
+              <textarea id="cfg-aiPrompt" rows="2" class="w-full rounded-xl border border-input bg-background p-3 text-xs leading-relaxed focus:border-primary focus:outline-none"></textarea>
+            </div>
+          </div>
+
+          <!-- Inbound Webhook Info -->
+          <div class="rounded-xl border border-border/70 bg-card p-4 text-xs space-y-2">
+            <span class="font-bold text-foreground">Inbound Email Webhook URL:</span>
+            <div class="flex items-center gap-2">
+              <code id="webhook-url" class="flex-1 rounded-lg bg-muted px-3 py-2 text-primary font-mono text-[11px] overflow-x-auto">https://vio.aivry.in/api/email/webhook/generic</code>
+              <button id="btn-copy-webhook" type="button" class="shrink-0 rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-muted">Copy</button>
+            </div>
+          </div>
+
+          <div id="config-status-msg" class="hidden rounded-xl p-3 text-xs font-semibold"></div>
+
+          <!-- Action Buttons -->
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pt-4 border-t border-border">
+            <div class="flex items-center gap-2">
+              <input id="test-recipient" type="email" placeholder="test@yourdomain.com" class="h-10 w-52 rounded-xl border border-input bg-background px-3 text-xs focus:border-primary focus:outline-none"/>
+              <button id="btn-test-connection" type="button" class="h-10 rounded-xl border border-border px-4 text-xs font-semibold text-foreground hover:bg-muted active:scale-95 transition-all">
+                Send Test Email
+              </button>
+            </div>
+            <button id="btn-save-config" type="submit" class="h-10 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/95 active:scale-95 transition-all">
+              Save Settings
+            </button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    // Load initial config
+    let selectedProvider = 'smtp';
+    try {
+      const res = await fetch('/api/email/config');
+      const { config } = await res.json();
+      if (config) {
+        selectedProvider = config.provider || 'smtp';
+        document.getElementById('cfg-smtpHost').value = config.smtpHost || '';
+        document.getElementById('cfg-smtpPort').value = config.smtpPort || 465;
+        document.getElementById('cfg-smtpSecure').checked = config.smtpSecure !== false;
+        document.getElementById('cfg-smtpUser').value = config.smtpUser || '';
+        document.getElementById('cfg-smtpFrom').value = config.smtpFrom || '';
+        document.getElementById('cfg-resendFrom').value = config.resendFrom || '';
+        document.getElementById('cfg-sendgridFrom').value = config.sendgridFrom || '';
+        document.getElementById('cfg-postmarkFrom').value = config.postmarkFrom || '';
+        document.getElementById('cfg-gmailClientId').value = config.gmailClientId || '';
+        document.getElementById('cfg-aiEnabled').checked = config.aiEnabled !== false;
+        document.getElementById('cfg-aiProvider').value = config.aiProvider || 'gemini';
+        document.getElementById('cfg-aiPrompt').value = config.aiSystemPrompt || 'You are a professional, helpful customer support representative for Vio CRM. Answer the customer email warmly, concisely, and accurately.';
+      }
+    } catch (e) {
+      console.warn('Could not load email config:', e);
+    }
+
+    switchProviderTab(selectedProvider);
+
+    // Provider Tabs Event
+    const providerBtns = container.querySelectorAll('.provider-btn');
+    providerBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = btn.dataset.provider;
+        selectedProvider = p;
+        switchProviderTab(p);
+      });
+    });
+
+    function switchProviderTab(provider) {
+      providerBtns.forEach(b => {
+        if (b.dataset.provider === provider) {
+          b.className = 'provider-btn flex flex-col items-center gap-1.5 rounded-xl border border-primary bg-primary/5 p-3 text-center transition-all';
+        } else {
+          b.className = 'provider-btn flex flex-col items-center gap-1.5 rounded-xl border border-border bg-muted/40 p-3 text-center transition-all hover:bg-muted';
+        }
+      });
+
+      container.querySelectorAll('.provider-fields').forEach(f => f.classList.add('hidden'));
+      const activeFields = document.getElementById(`fields-${provider}`);
+      if (activeFields) activeFields.classList.remove('hidden');
+
+      const webhookUrl = document.getElementById('webhook-url');
+      if (webhookUrl) {
+        webhookUrl.textContent = `${window.location.origin}/api/email/webhook/${provider === 'smtp' ? 'generic' : provider}`;
+      }
+    }
+
+    // Copy Webhook Button
+    document.getElementById('btn-copy-webhook')?.addEventListener('click', () => {
+      const url = document.getElementById('webhook-url')?.textContent;
+      if (url) {
+        navigator.clipboard.writeText(url);
+        alert('Inbound Webhook URL copied to clipboard!');
+      }
+    });
+
+    // Form Save
+    document.getElementById('email-config-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const saveBtn = document.getElementById('btn-save-config');
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
+
+      const payload = {
+        provider: selectedProvider,
+        smtpHost: document.getElementById('cfg-smtpHost').value.trim(),
+        smtpPort: parseInt(document.getElementById('cfg-smtpPort').value, 10) || 465,
+        smtpSecure: document.getElementById('cfg-smtpSecure').checked,
+        smtpUser: document.getElementById('cfg-smtpUser').value.trim(),
+        smtpFrom: document.getElementById('cfg-smtpFrom').value.trim(),
+        resendFrom: document.getElementById('cfg-resendFrom').value.trim(),
+        sendgridFrom: document.getElementById('cfg-sendgridFrom').value.trim(),
+        postmarkFrom: document.getElementById('cfg-postmarkFrom').value.trim(),
+        gmailClientId: document.getElementById('cfg-gmailClientId').value.trim(),
+        aiEnabled: document.getElementById('cfg-aiEnabled').checked,
+        aiProvider: document.getElementById('cfg-aiProvider').value,
+        aiSystemPrompt: document.getElementById('cfg-aiPrompt').value.trim()
+      };
+
+      const smtpPass = document.getElementById('cfg-smtpPass').value;
+      if (smtpPass && smtpPass !== '••••••••') payload.smtpPass = smtpPass;
+
+      const resendApiKey = document.getElementById('cfg-resendApiKey')?.value;
+      if (resendApiKey && !resendApiKey.includes('••••')) payload.resendApiKey = resendApiKey;
+
+      const sendgridApiKey = document.getElementById('cfg-sendgridApiKey')?.value;
+      if (sendgridApiKey && !sendgridApiKey.includes('••••')) payload.sendgridApiKey = sendgridApiKey;
+
+      const postmarkToken = document.getElementById('cfg-postmarkToken')?.value;
+      if (postmarkToken && !postmarkToken.includes('••••')) payload.postmarkToken = postmarkToken;
+
+      const aiKey = document.getElementById('cfg-aiKey')?.value;
+      if (aiKey) {
+        if (payload.aiProvider === 'gemini') payload.geminiKey = aiKey;
+        if (payload.aiProvider === 'openai') payload.openaiKey = aiKey;
+        if (payload.aiProvider === 'anthropic') payload.anthropicKey = aiKey;
+      }
+
+      try {
+        const res = await fetch('/api/email/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        showStatus('✓ Email connection settings saved and active!', false);
+      } catch (err) {
+        showStatus(`Error saving: ${err.message}`, true);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Settings';
+      }
+    });
+
+    // Test Connection Button
+    document.getElementById('btn-test-connection')?.addEventListener('click', async () => {
+      const testBtn = document.getElementById('btn-test-connection');
+      const targetEmail = document.getElementById('test-recipient').value.trim();
+      testBtn.disabled = true;
+      testBtn.textContent = 'Testing...';
+
+      try {
+        const res = await fetch('/api/email/test-connection', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ targetEmail })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          showStatus(`✓ ${data.message}`, false);
+        } else {
+          showStatus(`✗ Connection failed: ${data.error || 'Check credentials'}`, true);
+        }
+      } catch (err) {
+        showStatus(`Error: ${err.message}`, true);
+      } finally {
+        testBtn.disabled = false;
+        testBtn.textContent = 'Send Test Email';
+      }
+    });
+
+    function showStatus(msg, isError) {
+      const el = document.getElementById('config-status-msg');
+      if (!el) return;
+      el.classList.remove('hidden', 'bg-red-500/10', 'text-red-600', 'bg-emerald-500/10', 'text-emerald-600');
+      el.classList.add(isError ? 'bg-red-500/10' : 'bg-emerald-500/10', isError ? 'text-red-600' : 'text-emerald-600');
+      el.textContent = msg;
+    }
+  }
+
+  // -------------------------------------------------------------
+  // Feature 3: Broadcasts "Email Broadcasts" & AI Summaries Hub
+  // -------------------------------------------------------------
+  function initBroadcastsEmailHub() {
+    const mainHeader = document.querySelector('header') || document.querySelector('main > div:first-child');
+    if (!mainHeader) return;
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const isEmailChannel = urlParams.get('channel') === 'email';
+
+    // Inject Channel Switcher tabs at the top of Broadcasts if missing
+    let switcher = document.getElementById('broadcast-channel-switcher');
+    if (!switcher) {
+      switcher = document.createElement('div');
+      switcher.id = 'broadcast-channel-switcher';
+      switcher.className = 'mb-6 flex items-center gap-2 rounded-2xl border border-border bg-card p-1.5 shadow-xs max-w-md';
+      switcher.innerHTML = `
+        <button id="btn-channel-wa" type="button" class="flex-1 flex items-center justify-center gap-2 rounded-xl py-2 px-3 text-xs font-semibold transition-all ${!isEmailChannel ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted'}">
+          <svg class="size-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.04 14.69 2 12.04 2Z"/></svg>
+          WhatsApp Broadcasts
+        </button>
+        <button id="btn-channel-email" type="button" class="flex-1 flex items-center justify-center gap-2 rounded-xl py-2 px-3 text-xs font-semibold transition-all ${isEmailChannel ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted'}">
+          ${MAIL_ICON}
+          Email Broadcasts
+        </button>
+      `;
+
+      const mainContent = document.querySelector('main') || document.querySelector('.flex-1');
+      if (mainContent) {
+        mainContent.insertBefore(switcher, mainContent.firstChild);
+      }
+
+      document.getElementById('btn-channel-wa')?.addEventListener('click', () => {
+        window.location.href = '/broadcasts';
+      });
+      document.getElementById('btn-channel-email')?.addEventListener('click', () => {
+        window.location.href = '/broadcasts?channel=email';
+      });
+    }
+
+    // If channel is Email, mount Email Broadcasts & AI Summaries view
+    let emailHub = document.getElementById('vio-email-broadcasts-hub');
+    const existingContent = document.querySelector('main > div:not(#broadcast-channel-switcher):not(#vio-email-broadcasts-hub)');
+
+    if (isEmailChannel) {
+      if (existingContent) existingContent.style.display = 'none';
+
+      if (!emailHub) {
+        emailHub = document.createElement('div');
+        emailHub.id = 'vio-email-broadcasts-hub';
+        emailHub.className = 'space-y-6 animate-in fade-in-50';
+        const mainContent = document.querySelector('main') || document.querySelector('.flex-1');
+        if (mainContent) mainContent.appendChild(emailHub);
+        renderEmailBroadcastsHub(emailHub);
+      } else {
+        emailHub.style.display = 'block';
+      }
+    } else {
+      if (emailHub) emailHub.style.display = 'none';
+      if (existingContent) existingContent.style.display = '';
+    }
+  }
+
+  async function renderEmailBroadcastsHub(container) {
+    container.innerHTML = `
+      <!-- Top Bar -->
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+            ${MAIL_ICON} Bulk Personalized Email Campaigns
+          </h1>
+          <p class="text-sm text-muted-foreground mt-0.5">
+            Send bulk personalized emails with variable replacement ({{first_name}}, {{company}}), AI auto-replies, and communication summaries.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <a href="/settings?tab=email" class="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted shadow-xs transition-all">
+            Settings
+          </a>
+          <button id="btn-open-email-modal" type="button" class="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/95 active:scale-95 transition-all">
+            ${SEND_ICON} New Email Broadcast
+          </button>
+        </div>
+      </div>
+
+      <!-- Overview Stats -->
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div class="rounded-2xl border border-border bg-card p-5 shadow-xs">
+          <span class="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Total Campaigns</span>
+          <div id="stat-total-campaigns" class="text-2xl font-bold text-foreground mt-1">0</div>
+        </div>
+        <div class="rounded-2xl border border-border bg-card p-5 shadow-xs">
+          <span class="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Personalized Emails Sent</span>
+          <div id="stat-total-sent" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">0</div>
+        </div>
+        <div class="rounded-2xl border border-border bg-card p-5 shadow-xs">
+          <span class="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+            ${SPARKLES_ICON} AI Communications Handled
+          </span>
+          <div id="stat-ai-count" class="text-2xl font-bold text-primary mt-1">0</div>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs: Past Campaigns vs. Communication Summaries -->
+      <div class="flex border-b border-border gap-6">
+        <button id="tab-btn-campaigns" type="button" class="border-b-2 border-primary pb-3 text-sm font-semibold text-foreground">
+          Campaign History
+        </button>
+        <button id="tab-btn-summaries" type="button" class="border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground">
+          Customer Communications &amp; AI Summaries
+        </button>
+      </div>
+
+      <!-- Campaigns List View -->
+      <div id="view-campaigns" class="space-y-4">
+        <div id="campaigns-list" class="space-y-3">
+          <div class="p-8 text-center text-sm text-muted-foreground rounded-2xl border border-dashed border-border bg-card/50">
+            Loading email broadcast campaigns...
+          </div>
+        </div>
+      </div>
+
+      <!-- AI Communication Summaries View -->
+      <div id="view-summaries" class="space-y-4 hidden">
+        <div id="summaries-list" class="space-y-3">
+          <div class="p-8 text-center text-sm text-muted-foreground rounded-2xl border border-dashed border-border bg-card/50">
+            Loading communication summaries...
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Tab switcher
+    const tabCampaigns = document.getElementById('tab-btn-campaigns');
+    const tabSummaries = document.getElementById('tab-btn-summaries');
+    const viewCampaigns = document.getElementById('view-campaigns');
+    const viewSummaries = document.getElementById('view-summaries');
+
+    tabCampaigns?.addEventListener('click', () => {
+      tabCampaigns.className = 'border-b-2 border-primary pb-3 text-sm font-semibold text-foreground';
+      tabSummaries.className = 'border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground';
+      viewCampaigns.classList.remove('hidden');
+      viewSummaries.classList.add('hidden');
+    });
+
+    tabSummaries?.addEventListener('click', () => {
+      tabSummaries.className = 'border-b-2 border-primary pb-3 text-sm font-semibold text-foreground';
+      tabCampaigns.className = 'border-b-2 border-transparent pb-3 text-sm font-medium text-muted-foreground hover:text-foreground';
+      viewSummaries.classList.remove('hidden');
+      viewCampaigns.classList.add('hidden');
+      loadCommunicationSummaries();
+    });
+
+    document.getElementById('btn-open-email-modal')?.addEventListener('click', openEmailBroadcastModal);
+
+    loadCampaigns();
+
+    async function loadCampaigns() {
+      try {
+        const res = await fetch('/api/email/broadcasts');
+        const data = await res.json();
+        const campaigns = data.broadcasts || [];
+
+        document.getElementById('stat-total-campaigns').textContent = campaigns.length;
+        const totalSent = campaigns.reduce((acc, c) => acc + (c.sentCount || 0), 0);
+        document.getElementById('stat-total-sent').textContent = totalSent;
+
+        const container = document.getElementById('campaigns-list');
+        if (!container) return;
+
+        if (campaigns.length === 0) {
+          container.innerHTML = `
+            <div class="p-12 text-center rounded-2xl border border-dashed border-border bg-card/50">
+              <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                ${MAIL_ICON}
+              </div>
+              <h3 class="text-base font-semibold text-foreground">No Email Broadcasts Yet</h3>
+              <p class="mt-1 text-sm text-muted-foreground">Launch your first bulk personalized email campaign to leads and contacts.</p>
+              <button id="btn-first-broadcast" type="button" class="mt-4 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/95">
+                ${SEND_ICON} Create Campaign
+              </button>
+            </div>
+          `;
+          document.getElementById('btn-first-broadcast')?.addEventListener('click', openEmailBroadcastModal);
+          return;
+        }
+
+        container.innerHTML = campaigns.map(c => `
+          <div class="rounded-2xl border border-border bg-card p-5 shadow-xs transition-all hover:border-primary/40">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h4 class="text-base font-bold text-foreground">${escapeHtml(c.name || 'Untitled Campaign')}</h4>
+                <p class="text-xs text-muted-foreground mt-0.5"><span class="font-semibold text-foreground">Subject:</span> ${escapeHtml(c.subject || '')}</p>
+              </div>
+              <div class="flex items-center gap-2 self-start">
+                <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${c.status === 'completed' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-600'}">
+                  ${c.status === 'completed' ? '✓ Completed' : c.status}
+                </span>
+                <span class="text-xs text-muted-foreground">${new Date(c.createdAt).toLocaleDateString()}</span>
+              </div>
+            </div>
+
+            <div class="mt-4 flex flex-wrap items-center gap-4 text-xs text-muted-foreground border-t border-border/60 pt-3">
+              <div><strong>${c.sentCount || 0}</strong> of <strong>${c.totalCount || 0}</strong> delivered</div>
+              ${c.failedCount > 0 ? `<div class="text-red-500 font-semibold">${c.failedCount} failed</div>` : ''}
+              <div class="ml-auto text-primary text-[11px] font-mono truncate max-w-xs">ID: ${c.id}</div>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        console.error('Failed to load campaigns:', e);
+      }
+    }
+
+    async function loadCommunicationSummaries() {
+      try {
+        const res = await fetch('/api/email/threads');
+        const data = await res.json();
+        const threads = data.threads || [];
+
+        document.getElementById('stat-ai-count').textContent = threads.length;
+        const container = document.getElementById('summaries-list');
+        if (!container) return;
+
+        if (threads.length === 0) {
+          container.innerHTML = `
+            <div class="p-12 text-center rounded-2xl border border-dashed border-border bg-card/50">
+              <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                ${SPARKLES_ICON}
+              </div>
+              <h3 class="text-base font-semibold text-foreground">No Inbound Email Communications Yet</h3>
+              <p class="mt-1 text-sm text-muted-foreground">When customers email your connected webhook address, the AI will auto-reply and generate communication summaries here.</p>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = threads.map(t => `
+          <div class="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-3">
+            <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <span class="text-xs font-semibold text-primary">${escapeHtml(t.from)}</span>
+                <h4 class="text-sm font-bold text-foreground mt-0.5">${escapeHtml(t.subject)}</h4>
+              </div>
+              <span class="text-[11px] text-muted-foreground">${new Date(t.receivedAt).toLocaleString()}</span>
+            </div>
+
+            <!-- AI Summary Card -->
+            ${t.summary ? `
+              <div class="rounded-xl border border-primary/20 bg-primary/5 p-4 text-xs space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-primary flex items-center gap-1.5">
+                    ${SPARKLES_ICON} AI Communication Summary
+                  </span>
+                  <span class="rounded-md bg-card px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                    Intent: ${escapeHtml(t.summary.intent || 'General')} • Sentiment: ${escapeHtml(t.summary.sentiment || 'Neutral')}
+                  </span>
+                </div>
+                <p class="text-foreground leading-relaxed">${escapeHtml(t.summary.summary || '')}</p>
+                ${t.summary.actionItems && t.summary.actionItems.length > 0 ? `
+                  <div class="pt-1">
+                    <strong class="text-muted-foreground uppercase text-[10px] tracking-wider">Action Items:</strong>
+                    <ul class="list-disc list-inside mt-1 space-y-0.5 text-foreground">
+                      ${t.summary.actionItems.map(item => `<li>${escapeHtml(item)}</li>`).join('')}
+                    </ul>
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+
+            <!-- AI Auto Reply Badge -->
+            ${t.aiReplySent ? `
+              <div class="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                ${CHECK_ICON}
+                <span>AI Auto-Reply dispatched to customer</span>
+              </div>
+            ` : ''}
+          </div>
+        `).join('');
+      } catch (e) {
+        console.error('Failed to load summaries:', e);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------
+  // Feature 4: Modal Composer for Bulk Personalized Email
+  // -------------------------------------------------------------
+  function openEmailBroadcastModal() {
+    if (document.getElementById('vio-email-broadcast-modal')) return;
+
+    const modal = document.createElement('div');
+    modal.id = 'vio-email-broadcast-modal';
+    modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in-50';
+    modal.innerHTML = `
+      <div class="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl transition-all sm:p-8">
+        <div class="flex items-center justify-between border-b border-border pb-4">
+          <div>
+            <h3 class="text-lg font-bold text-foreground flex items-center gap-2">
+              ${SEND_ICON} Create Bulk Personalized Email Campaign
+            </h3>
+            <p class="text-xs text-muted-foreground mt-0.5">Reach your contacts with personalized content and dynamic variables.</p>
+          </div>
+          <button id="modal-close-btn" type="button" class="rounded-xl p-1.5 text-muted-foreground hover:bg-muted">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <form id="email-broadcast-form" class="mt-5 space-y-4 text-xs">
+          <div class="space-y-1.5">
+            <label class="font-bold text-foreground uppercase tracking-wider text-[11px]">Campaign Name</label>
+            <input id="bc-name" type="text" placeholder="e.g. VIP Offer Announcement" required class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="font-bold text-foreground uppercase tracking-wider text-[11px]">Email Subject Line</label>
+            <input id="bc-subject" type="text" placeholder="Exclusive update for {{first_name}}" required class="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none"/>
+          </div>
+
+          <!-- Variable Chips for easy insertion -->
+          <div>
+            <span class="text-muted-foreground text-[10px] font-semibold uppercase tracking-wider block mb-1">Insert Dynamic Variables:</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-var="{{first_name}}" class="var-chip rounded-lg border border-border bg-muted/60 px-2 py-1 text-[11px] font-mono hover:bg-primary/10 hover:border-primary hover:text-primary transition-all">+ {{first_name}}</button>
+              <button type="button" data-var="{{name}}" class="var-chip rounded-lg border border-border bg-muted/60 px-2 py-1 text-[11px] font-mono hover:bg-primary/10 hover:border-primary hover:text-primary transition-all">+ {{name}}</button>
+              <button type="button" data-var="{{company}}" class="var-chip rounded-lg border border-border bg-muted/60 px-2 py-1 text-[11px] font-mono hover:bg-primary/10 hover:border-primary hover:text-primary transition-all">+ {{company}}</button>
+              <button type="button" data-var="{{email}}" class="var-chip rounded-lg border border-border bg-muted/60 px-2 py-1 text-[11px] font-mono hover:bg-primary/10 hover:border-primary hover:text-primary transition-all">+ {{email}}</button>
+            </div>
+          </div>
+
+          <!-- Audience / Recipients -->
+          <div class="space-y-1.5">
+            <label class="font-bold text-foreground uppercase tracking-wider text-[11px]">Recipients (Email, Name, Company)</label>
+            <textarea id="bc-recipients" rows="3" placeholder="alex@acme.com, Alex Smith, Acme Corp&#10;sarah@startup.io, Sarah Connor, TechCorp" required class="w-full rounded-xl border border-input bg-background p-3 font-mono text-xs focus:border-primary focus:outline-none"></textarea>
+            <span class="text-[10px] text-muted-foreground">Format: email, name, company (one contact per line)</span>
+          </div>
+
+          <!-- Body Content -->
+          <div class="space-y-1.5">
+            <label class="font-bold text-foreground uppercase tracking-wider text-[11px]">Personalized Email Body</label>
+            <textarea id="bc-body" rows="6" placeholder="Hi {{first_name}},&#10;&#10;We are thrilled to share an exclusive update with the team at {{company}}...&#10;&#10;Best regards,&#10;Vio CRM" required class="w-full rounded-xl border border-input bg-background p-3 text-sm focus:border-primary focus:outline-none"></textarea>
+          </div>
+
+          <!-- Live Preview Box -->
+          <div class="rounded-xl border border-border bg-muted/30 p-3 text-xs space-y-1">
+            <span class="font-bold text-primary block">Live Personalization Preview:</span>
+            <div id="bc-preview" class="p-3 bg-card rounded-lg border border-border/80 text-foreground whitespace-pre-wrap leading-relaxed">
+              Fill in subject and recipients to see live preview...
+            </div>
+          </div>
+
+          <div id="bc-progress-container" class="hidden space-y-2">
+            <div class="flex justify-between text-xs font-semibold">
+              <span id="bc-progress-text">Sending emails...</span>
+              <span id="bc-progress-pct">0%</span>
+            </div>
+            <div class="h-2 w-full rounded-full bg-muted overflow-hidden">
+              <div id="bc-progress-bar" class="h-full bg-primary transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-3 pt-4 border-t border-border">
+            <button id="modal-cancel-btn" type="button" class="rounded-xl border border-border px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-muted">Cancel</button>
+            <button id="modal-submit-btn" type="submit" class="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/95 active:scale-95 transition-all">
+              ${SEND_ICON} Launch Email Broadcast
+            </button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const closeBtn = document.getElementById('modal-close-btn');
+    const cancelBtn = document.getElementById('modal-cancel-btn');
+    closeBtn?.addEventListener('click', () => modal.remove());
+    cancelBtn?.addEventListener('click', () => modal.remove());
+
+    // Variable insertion chips
+    const bodyArea = document.getElementById('bc-body');
+    modal.querySelectorAll('.var-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const v = chip.dataset.var;
+        const start = bodyArea.selectionStart;
+        const end = bodyArea.selectionEnd;
+        bodyArea.value = bodyArea.value.substring(0, start) + v + bodyArea.value.substring(end);
+        updateLivePreview();
+      });
+    });
+
+    // Update live preview
+    const subjectInput = document.getElementById('bc-subject');
+    const recipientsInput = document.getElementById('bc-recipients');
+    const previewEl = document.getElementById('bc-preview');
+
+    function updateLivePreview() {
+      const recLine = recipientsInput.value.split('\n')[0] || '';
+      const parts = recLine.split(',').map(s => s.trim());
+      const testEmail = parts[0] || 'customer@example.com';
+      const testName = parts[1] || 'Alex Smith';
+      const testFirstName = testName.split(' ')[0] || testName;
+      const testCompany = parts[2] || 'Acme Corp';
+
+      const renderedSubject = (subjectInput.value || '')
+        .replace(/\{\{first_name\}\}/gi, testFirstName)
+        .replace(/\{\{name\}\}/gi, testName)
+        .replace(/\{\{company\}\}/gi, testCompany);
+
+      const renderedBody = (bodyArea.value || '')
+        .replace(/\{\{first_name\}\}/gi, testFirstName)
+        .replace(/\{\{name\}\}/gi, testName)
+        .replace(/\{\{company\}\}/gi, testCompany)
+        .replace(/\{\{email\}\}/gi, testEmail);
+
+      previewEl.innerHTML = `<strong>Subject:</strong> ${escapeHtml(renderedSubject)}\n\n${escapeHtml(renderedBody)}`;
+    }
+
+    subjectInput.addEventListener('input', updateLivePreview);
+    recipientsInput.addEventListener('input', updateLivePreview);
+    bodyArea.addEventListener('input', updateLivePreview);
+
+    // Form Submit (Bulk Dispatch)
+    document.getElementById('email-broadcast-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById('modal-submit-btn');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Launching campaign...';
+
+      const lines = recipientsInput.value.split('\n').filter(l => l.trim().length > 0);
+      const parsedRecipients = lines.map(line => {
+        const p = line.split(',').map(s => s.trim());
+        return {
+          email: p[0],
+          name: p[1] || p[0],
+          company: p[2] || ''
+        };
+      });
+
+      const payload = {
+        campaignName: document.getElementById('bc-name').value.trim(),
+        subject: subjectInput.value.trim(),
+        bodyTemplate: bodyArea.value.trim(),
+        recipients: parsedRecipients
+      };
+
+      const progressContainer = document.getElementById('bc-progress-container');
+      const progressBar = document.getElementById('bc-progress-bar');
+      const progressPct = document.getElementById('bc-progress-pct');
+      progressContainer.classList.remove('hidden');
+      progressBar.style.width = '50%';
+      progressPct.textContent = '50%';
+
+      try {
+        const res = await fetch('/api/email/broadcasts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        progressBar.style.width = '100%';
+        progressPct.textContent = '100%';
+
+        if (res.ok && data.success) {
+          alert(`✓ Campaign Launched! ${data.broadcast.sentCount} of ${data.broadcast.totalCount} emails delivered successfully.`);
+          modal.remove();
+          window.location.reload();
+        } else {
+          alert(`Error launching campaign: ${data.error || 'Check mail connection settings.'}`);
+        }
+      } catch (err) {
+        alert(`Failed: ${err.message}`);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Launch Email Broadcast';
+      }
+    });
+  }
+
+  // -------------------------------------------------------------
+  // Feature 5: 5-User Signup Limit Guard
   // -------------------------------------------------------------
   async function initSignupLimitGuard() {
     try {
@@ -30,7 +1011,6 @@
       if (!res.ok) return;
       const data = await res.json();
 
-      // Wrap fetch to block any direct Supabase signup if limit reached
       const origFetch = window.fetch;
       window.fetch = function (input, init) {
         const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
@@ -59,97 +1039,71 @@
   }
 
   function applySignupLimitBanner(data) {
-    const observer = new MutationObserver(() => {
-      const form = document.querySelector('form');
-      if (!form) return;
+    const form = document.querySelector('form');
+    if (!form || document.getElementById('vio-limit-banner')) return;
 
-      if (!document.getElementById('vio-limit-banner')) {
-        const banner = document.createElement('div');
-        banner.id = 'vio-limit-banner';
-        banner.className = 'flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-700 dark:text-amber-300 animate-in fade-in-50 mb-4';
-        banner.innerHTML = `
-          <svg class="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-          <div>
-            <strong class="font-semibold">Registration Limit Reached:</strong>
-            <span> Maximum ${data.max || 5} users allowed (${data.count || 5}/${data.max || 5} active). New registrations are disabled.</span>
-          </div>
-        `;
-        form.parentNode.insertBefore(banner, form);
-      }
+    const banner = document.createElement('div');
+    banner.id = 'vio-limit-banner';
+    banner.className = 'flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-700 dark:text-amber-300 animate-in fade-in-50 mb-4';
+    banner.innerHTML = `
+      <svg class="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+      <div>
+        <strong class="font-semibold">Registration Limit Reached:</strong>
+        <span> Maximum ${data.max || 5} users allowed (${data.count || 5}/${data.max || 5} active). New registrations are disabled.</span>
+      </div>
+    `;
+    form.parentNode.insertBefore(banner, form);
 
-      // Disable inputs and submit button
-      const inputs = form.querySelectorAll('input');
-      inputs.forEach(input => {
-        input.disabled = true;
-      });
+    const inputs = form.querySelectorAll('input');
+    inputs.forEach(input => { input.disabled = true; });
 
-      const submitBtn = form.querySelector('button[type="submit"]');
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Registration Closed (Limit Reached)';
-        submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
-      }
-
-      // Prevent form submit
-      form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        alert('Registration limit reached: maximum 5 users allowed.');
-        return false;
-      }, true);
-    });
-
-    observer.observe(document.body, { childList: true, subtree: true });
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Registration Closed (Limit Reached)';
+      submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+    }
   }
 
   // -------------------------------------------------------------
-  // Feature: Account Deletion Option on Profile Page
+  // Feature 6: Account Deletion Option on Profile Page
   // -------------------------------------------------------------
   function initAccountDeletionOption() {
-    const observer = new MutationObserver(() => {
-      // Look for the profile section container
-      const searchParams = new URLSearchParams(window.location.search);
-      const tab = searchParams.get('tab') || 'overview';
-      if (tab !== 'profile') return;
+    const searchParams = new URLSearchParams(window.location.search);
+    const tab = searchParams.get('tab') || 'overview';
+    if (tab !== 'profile') return;
 
-      const profileSection = document.querySelector('section form');
-      if (!profileSection) return;
+    const profileSection = document.querySelector('section form');
+    if (!profileSection || document.getElementById('vio-danger-zone')) return;
 
-      if (document.getElementById('vio-danger-zone')) return;
-
-      // Create Danger Zone Card
-      const dangerZone = document.createElement('div');
-      dangerZone.id = 'vio-danger-zone';
-      dangerZone.className = 'mt-10 rounded-2xl border border-red-500/25 bg-red-500/5 p-6 backdrop-blur-sm';
-      dangerZone.innerHTML = `
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div class="space-y-1">
-            <h3 class="text-base font-semibold text-red-600 dark:text-red-400 flex items-center gap-2">
-              <svg class="h-5 w-5 text-red-600 dark:text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-              </svg>
-              Danger Zone: Delete Account
-            </h3>
-            <p class="text-sm text-muted-foreground">
-              Permanently delete your profile and account. This action cannot be undone and will revoke all current sessions.
-            </p>
-          </div>
-          <button id="btn-trigger-delete" type="button" class="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-red-700 active:scale-95 transition-all">
-            Delete Account
-          </button>
+    const dangerZone = document.createElement('div');
+    dangerZone.id = 'vio-danger-zone';
+    dangerZone.className = 'mt-10 rounded-2xl border border-red-500/25 bg-red-500/5 p-6 backdrop-blur-sm';
+    dangerZone.innerHTML = `
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="space-y-1">
+          <h3 class="text-base font-semibold text-red-600 dark:text-red-400 flex items-center gap-2">
+            <svg class="h-5 w-5 text-red-600 dark:text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+            </svg>
+            Danger Zone: Delete Account
+          </h3>
+          <p class="text-sm text-muted-foreground">
+            Permanently delete your profile and account. This action cannot be undone and will revoke all current sessions.
+          </p>
         </div>
-      `;
+        <button id="btn-trigger-delete" type="button" class="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-red-700 active:scale-95 transition-all">
+          Delete Account
+        </button>
+      </div>
+    `;
 
-      profileSection.appendChild(dangerZone);
+    profileSection.appendChild(dangerZone);
 
-      // Handle Delete Click
-      const triggerBtn = document.getElementById('btn-trigger-delete');
-      if (triggerBtn) {
-        triggerBtn.addEventListener('click', showDeleteConfirmModal);
-      }
-    });
-
-    observer.observe(document.body, { childList: true, subtree: true });
+    const triggerBtn = document.getElementById('btn-trigger-delete');
+    if (triggerBtn) {
+      triggerBtn.addEventListener('click', showDeleteConfirmModal);
+    }
   }
 
   function showDeleteConfirmModal() {
@@ -207,9 +1161,7 @@
       confirmBtn.disabled = input.value.trim() !== 'DELETE';
     });
 
-    cancelBtn.addEventListener('click', () => {
-      modal.remove();
-    });
+    cancelBtn.addEventListener('click', () => modal.remove());
 
     confirmBtn.addEventListener('click', async () => {
       confirmBtn.disabled = true;
@@ -217,7 +1169,6 @@
       errorEl.classList.add('hidden');
 
       try {
-        // Retrieve Supabase token
         let token = null;
         for (let i = 0; i < localStorage.length; i++) {
           const key = localStorage.key(i);
@@ -241,11 +1192,8 @@
         });
 
         const result = await res.json();
-        if (!res.ok) {
-          throw new Error(result.error || 'Failed to delete account');
-        }
+        if (!res.ok) throw new Error(result.error || 'Failed to delete account');
 
-        // Successfully deleted: clear all storage and sign out
         localStorage.clear();
         sessionStorage.clear();
         alert('Your account has been deleted successfully.');
@@ -257,5 +1205,15 @@
         confirmBtn.textContent = 'Permanently Delete';
       }
     });
+  }
+
+  function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
   }
 })();

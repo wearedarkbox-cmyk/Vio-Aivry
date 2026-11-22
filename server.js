@@ -21,7 +21,7 @@ http.createServer = function (requestListener) {
     const parsedPath = rawUrl.split('?')[0]
 
     // 1. Intercept /api/email/*
-    if (rawUrl.startsWith('/api/email/')) {
+    if (rawUrl.startsWith('/api/email')) {
       return emailRouter.handle(req, res)
     }
 

@@ -19,6 +19,7 @@ class EmailRouter {
           activeProvider: config.provider,
           providersSupported: ['smtp', 'resend', 'sendgrid', 'postmark', 'gmail'],
           aiAutoReplyEnabled: config.aiEnabled,
+          aiSummariesEnabled: config.aiSummariesEnabled,
           aiProvider: config.aiProvider,
           webhooks: {
             resend: '/api/email/webhook/resend',
@@ -30,12 +31,58 @@ class EmailRouter {
         }, null, 2))
       }
 
-      // 2. Email History Endpoint
-      if (req.method === 'GET' && pathname === '/api/email/history') {
-        return res.end(JSON.stringify({ history: emailService.history }))
+      // 2. Email Config Get & Update Endpoints
+      if (req.method === 'GET' && pathname === '/api/email/config') {
+        return res.end(JSON.stringify({ config: emailService.getMaskedConfig() }))
       }
 
-      // 3. Outbound Email Sending Endpoint
+      if (req.method === 'POST' && pathname === '/api/email/config') {
+        const body = await this.parseBody(req)
+        const updated = emailService.saveCustomConfig(body)
+        return res.end(JSON.stringify({ success: true, message: 'Settings saved successfully', config: emailService.getMaskedConfig() }))
+      }
+
+      // 3. Test Mail Connection Endpoint
+      if (req.method === 'POST' && pathname === '/api/email/test-connection') {
+        const body = await this.parseBody(req)
+        const result = await emailService.testConnection(body.targetEmail, body.config)
+        res.statusCode = result.success ? 200 : 400
+        return res.end(JSON.stringify(result))
+      }
+
+      // 4. Bulk Email Broadcasts Endpoints
+      if (req.method === 'GET' && pathname === '/api/email/broadcasts') {
+        return res.end(JSON.stringify({ broadcasts: emailService.getBroadcasts() }))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/email/broadcasts') {
+        const body = await this.parseBody(req)
+        if (!body.subject || !body.bodyTemplate || !Array.isArray(body.recipients) || body.recipients.length === 0) {
+          res.statusCode = 400
+          return res.end(JSON.stringify({ error: 'Missing subject, bodyTemplate, or recipients' }))
+        }
+        const result = await emailService.sendBulkPersonalizedEmail(body)
+        return res.end(JSON.stringify({ success: true, broadcast: result }))
+      }
+
+      // 5. Email Threads / History Endpoint
+      if (req.method === 'GET' && (pathname === '/api/email/history' || pathname === '/api/email/threads')) {
+        return res.end(JSON.stringify({ threads: emailService.history, history: emailService.history }))
+      }
+
+      // 6. AI Email Communication Summary Endpoint
+      if (req.method === 'POST' && pathname === '/api/email/summary') {
+        const body = await this.parseBody(req)
+        const summary = await emailService.generateCommunicationSummary({
+          emailText: body.emailText || body.text || '',
+          from: body.from || 'Customer',
+          subject: body.subject || '',
+          history: body.history || []
+        })
+        return res.end(JSON.stringify({ success: true, summary }))
+      }
+
+      // 7. Outbound Single Email Sending Endpoint
       if (req.method === 'POST' && pathname === '/api/email/send') {
         const body = await this.parseBody(req)
         if (!body.to || !body.subject || (!body.text && !body.html)) {
@@ -46,10 +93,9 @@ class EmailRouter {
         return res.end(JSON.stringify(result))
       }
 
-      // 4. Webhook: Resend Inbound
+      // 8. Webhook: Resend Inbound
       if (req.method === 'POST' && pathname === '/api/email/webhook/resend') {
         const body = await this.parseBody(req)
-        // Resend sends { type: "email.received", data: { from, to, subject, text, html, email_id } }
         const data = body.data || body
         const result = await emailService.processIncomingEmail({
           from: data.from,
@@ -63,10 +109,9 @@ class EmailRouter {
         return res.end(JSON.stringify(result))
       }
 
-      // 5. Webhook: SendGrid Inbound Parse
+      // 9. Webhook: SendGrid Inbound Parse
       if (req.method === 'POST' && pathname === '/api/email/webhook/sendgrid') {
         const body = await this.parseBody(req)
-        // SendGrid inbound sends form fields: from, to, subject, text, html
         const result = await emailService.processIncomingEmail({
           from: body.from || '',
           to: body.to || '',
@@ -79,10 +124,9 @@ class EmailRouter {
         return res.end(JSON.stringify(result))
       }
 
-      // 6. Webhook: Postmark Inbound
+      // 10. Webhook: Postmark Inbound
       if (req.method === 'POST' && pathname === '/api/email/webhook/postmark') {
         const body = await this.parseBody(req)
-        // Postmark sends JSON with From, To, Subject, TextBody, HtmlBody, MessageID
         const result = await emailService.processIncomingEmail({
           from: body.From || body.from || '',
           to: body.To || body.to || '',
@@ -95,7 +139,7 @@ class EmailRouter {
         return res.end(JSON.stringify(result))
       }
 
-      // 7. Generic Inbound Webhook (cPanel, Zapier, Webhook Relay, Custom scripts)
+      // 11. Generic Inbound Webhook
       if (req.method === 'POST' && pathname === '/api/email/webhook/generic') {
         const body = await this.parseBody(req)
         const result = await emailService.processIncomingEmail({
