@@ -1,3 +1,4 @@
+const fs = require('fs')
 const path = require('path')
 const http = require('http')
 
@@ -10,8 +11,10 @@ const emailRouter = require('./email-service/email-router')
 const authPages = require('./auth-pages')
 const authLimit = require('./auth-limit')
 const automationsHandler = require('./automations-handler')
+const flowsHandler = require('./flows-handler')
 
-// Scripts injected into HTML responses
+// Scripts and styles injected into HTML responses
+const HEAD_TAGS = '<link rel="preload" href="/logo-dark.png" as="image"><style id="vio-theme-css">html.dark img[src*="logo.png"], html[data-mode="dark"] img[src*="logo.png"], html[data-theme="dark"] img[src*="logo.png"], .dark img[src*="logo.png"] { content: url("/logo-dark.png") !important; }</style>'
 const SCRIPT_TAGS = '<script src="/password-toggle.js" defer></script><script src="/vio-enhancements.js" defer></script>'
 
 const originalCreateServer = http.createServer
@@ -19,6 +22,27 @@ http.createServer = function (requestListener) {
   const wrappedListener = (req, res) => {
     const rawUrl = req.url || '/'
     const parsedPath = rawUrl.split('?')[0]
+
+    // 0. Directly serve public static assets if present on disk
+    const publicFilePath = path.join(__dirname, 'public', parsedPath.replace(/^\//, ''))
+    if (parsedPath !== '/' && fs.existsSync(publicFilePath) && fs.statSync(publicFilePath).isFile()) {
+      const mimeTypes = {
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.svg': 'image/svg+xml',
+        '.ico': 'image/x-icon',
+        '.js': 'application/javascript; charset=utf-8',
+        '.css': 'text/css; charset=utf-8',
+        '.json': 'application/json; charset=utf-8'
+      }
+      const ext = path.extname(publicFilePath).toLowerCase()
+      res.writeHead(200, {
+        'Content-Type': mimeTypes[ext] || 'application/octet-stream',
+        'Cache-Control': 'public, max-age=3600'
+      })
+      return fs.createReadStream(publicFilePath).pipe(res)
+    }
 
     // 1. Intercept /api/email/*
     if (rawUrl.startsWith('/api/email')) {
@@ -28,6 +52,11 @@ http.createServer = function (requestListener) {
     // 2. Intercept /api/automations/* (create, activate, update, delete without RLS error)
     if (rawUrl.startsWith('/api/automations')) {
       return automationsHandler.handle(req, res)
+    }
+
+    // 3. Intercept /api/flows/* (starter templates, flows CRUD, activation without RLS error)
+    if (rawUrl.startsWith('/api/flows')) {
+      return flowsHandler.handle(req, res)
     }
 
     // 2. Intercept /auth/callback (password reset verification and token exchange)
@@ -137,6 +166,9 @@ http.createServer = function (requestListener) {
     res.write = function (chunk, encoding, callback) {
       if (checkHtml() && chunk) {
         let str = Buffer.isBuffer(chunk) ? chunk.toString(encoding || 'utf8') : String(chunk)
+                if (str.includes('</head>')) {
+          str = str.replace('</head>', HEAD_TAGS + '</head>')
+        }
         if (str.includes('</body>')) {
           str = str.replace('</body>', `${SCRIPT_TAGS}</body>`)
           chunk = Buffer.isBuffer(chunk) ? Buffer.from(str, encoding || 'utf8') : str
@@ -148,6 +180,9 @@ http.createServer = function (requestListener) {
     res.end = function (chunk, encoding, callback) {
       if (checkHtml() && chunk) {
         let str = Buffer.isBuffer(chunk) ? chunk.toString(encoding || 'utf8') : String(chunk)
+                if (str.includes('</head>')) {
+          str = str.replace('</head>', HEAD_TAGS + '</head>')
+        }
         if (str.includes('</body>')) {
           str = str.replace('</body>', `${SCRIPT_TAGS}</body>`)
           chunk = Buffer.isBuffer(chunk) ? Buffer.from(str, encoding || 'utf8') : str

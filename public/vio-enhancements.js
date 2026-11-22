@@ -11,6 +11,9 @@
   function routeCheck() {
     const path = window.location.pathname;
 
+    // Global: Sync theme and high-contrast logo for dark & light modes
+    initThemeAndLogo();
+
     // Global: inject Email Hub into Sidebar
     initSidebarEmailNav();
 
@@ -45,6 +48,83 @@
     routeCheck();
   });
   globalObserver.observe(document.body, { childList: true, subtree: true });
+
+  // -------------------------------------------------------------
+  // Theme & High-Contrast Logo Management
+  // -------------------------------------------------------------
+  let themeObserverAttached = false;
+  function initThemeAndLogo() {
+    // 1. Inject runtime CSS rule to guarantee logo replacement in dark mode
+    if (!document.getElementById('vio-theme-css-runtime')) {
+      const style = document.createElement('style');
+      style.id = 'vio-theme-css-runtime';
+      style.textContent = `
+        html.dark img[src*="logo.png"],
+        html[data-mode="dark"] img[src*="logo.png"],
+        html[data-theme="dark"] img[src*="logo.png"],
+        .dark img[src*="logo.png"] {
+          content: url("/logo-dark.png") !important;
+        }
+      `;
+      (document.head || document.documentElement).appendChild(style);
+    }
+
+    // 2. Synchronize image src attributes directly for cross-browser reliability
+    function syncLogos() {
+      const isDark = document.documentElement.classList.contains('dark') ||
+                     document.documentElement.dataset.mode === 'dark' ||
+                     document.documentElement.dataset.theme === 'dark' ||
+                     document.documentElement.getAttribute('data-mode') === 'dark' ||
+                     (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches && !document.documentElement.dataset.mode);
+
+      const logos = document.querySelectorAll('img[src*="logo"]');
+      logos.forEach(img => {
+        const src = img.getAttribute('src') || '';
+        if (isDark) {
+          if (src.includes('logo.png') && !src.includes('logo-dark.png')) {
+            img.src = '/logo-dark.png';
+          }
+        } else {
+          if (src.includes('logo-dark.png')) {
+            img.src = '/logo.png';
+          }
+        }
+      });
+    }
+
+    syncLogos();
+
+    // 3. Attach MutationObserver on <html> attributes if not yet attached
+    if (!themeObserverAttached && typeof MutationObserver !== 'undefined') {
+      themeObserverAttached = true;
+      const htmlObserver = new MutationObserver(() => {
+        syncLogos();
+      });
+      htmlObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'data-mode', 'data-theme']
+      });
+
+      // Listen for system color-scheme changes
+      if (window.matchMedia) {
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncLogos);
+      }
+
+      // Attach click listeners to theme toggles to trigger immediate swap
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (btn) {
+          const aria = (btn.getAttribute('aria-label') || '').toLowerCase();
+          const title = (btn.getAttribute('title') || '').toLowerCase();
+          if (aria.includes('mode') || aria.includes('theme') || title.includes('mode') || title.includes('theme')) {
+            setTimeout(syncLogos, 10);
+            setTimeout(syncLogos, 50);
+            setTimeout(syncLogos, 200);
+          }
+        }
+      }, true);
+    }
+  }
 
   // -------------------------------------------------------------
   // Feature 1: Sidebar "Email Hub" Navigation
