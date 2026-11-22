@@ -10,9 +10,58 @@
   // Module state
   let themeObserverAttached = false;
 
+  // Intercept client-side route changes immediately
+  if (typeof window !== 'undefined' && window.history) {
+    const patchHistory = (method) => {
+      const orig = window.history[method];
+      if (typeof orig === 'function') {
+        window.history[method] = function () {
+          const res = orig.apply(this, arguments);
+          try {
+            routeCheck();
+          } catch (e) {
+            console.warn('routeCheck error on ' + method, e);
+          }
+          return res;
+        };
+      }
+    };
+    patchHistory('pushState');
+    patchHistory('replaceState');
+  }
+
   // Page Routing & Observers
   function routeCheck() {
     const path = window.location.pathname;
+    const isBroadcasts = path === '/broadcasts' || path.startsWith('/broadcasts/');
+    const isInbox = path === '/inbox' || path.startsWith('/inbox/');
+
+    // Route Cleanup: Remove elements that only belong to specific views
+    if (!isBroadcasts) {
+      const emailHub = document.getElementById('vio-email-broadcasts-hub');
+      if (emailHub) {
+        emailHub.remove();
+      }
+      const broadcastSwitcher = document.getElementById('broadcast-channel-switcher');
+      if (broadcastSwitcher) {
+        broadcastSwitcher.remove();
+      }
+      // Restore any main containers that were hidden while viewing Email Hub
+      document.querySelectorAll('main > div').forEach(el => {
+        if (el.id !== 'vio-email-broadcasts-hub' && el.id !== 'broadcast-channel-switcher') {
+          if (el.style.display === 'none') {
+            el.style.display = '';
+          }
+        }
+      });
+    }
+
+    if (!isInbox) {
+      const inboxSwitcher = document.getElementById('inbox-channel-switcher');
+      if (inboxSwitcher) {
+        inboxSwitcher.remove();
+      }
+    }
 
     // Global: Sync theme and high-contrast logo for dark & light modes
     initThemeAndLogo();
@@ -32,12 +81,12 @@
     }
 
     // 3. /broadcasts: Email Broadcasts & AI Summaries
-    if (path === '/broadcasts' || path.startsWith('/broadcasts/')) {
+    if (isBroadcasts) {
       initBroadcastsEmailHub();
     }
 
     // 4. /inbox: Unified WhatsApp & Email Channel switcher
-    if (path === '/inbox' || path.startsWith('/inbox/')) {
+    if (isInbox) {
       initInboxChannelSwitcher();
     }
   }
@@ -158,7 +207,8 @@
     `;
 
     switcher.querySelector('#inbox-btn-email')?.addEventListener('click', () => {
-      window.location.href = '/broadcasts?channel=email';
+      window.history.pushState(null, '', '/broadcasts?channel=email');
+      routeCheck();
     });
 
     mainContainer.insertBefore(switcher, mainContainer.firstChild);
@@ -197,38 +247,45 @@
       }
     }
 
-    // 2. Manage or create the "Email Hub" link in the sidebar
+    // 2. Manage or create the "Email Hub" link in the sidebar with guaranteed SVG icon
     let emailLi = document.getElementById('nav-email-hub');
     if (emailLi) {
       const link = emailLi.querySelector('a');
       const icon = link?.querySelector('svg');
-      if (link) {
+      if (!link || !icon) {
+        // Icon or link missing, remove so it recreates cleanly with icon
+        emailLi.remove();
+        emailLi = null;
+      } else {
         if (isEmailActive) {
           link.className = 'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-200 bg-primary text-primary-foreground shadow-sm';
-          if (icon) {
-            icon.className = 'h-[18px] w-[18px] transition-colors shrink-0 text-primary-foreground';
-          }
+          icon.setAttribute('class', 'h-[18px] w-[18px] min-h-[18px] min-w-[18px] shrink-0 transition-colors text-primary-foreground');
         } else {
           link.className = 'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground';
-          if (icon) {
-            icon.className = 'h-[18px] w-[18px] transition-colors shrink-0 text-muted-foreground group-hover:text-primary';
-          }
+          icon.setAttribute('class', 'h-[18px] w-[18px] min-h-[18px] min-w-[18px] shrink-0 transition-colors text-muted-foreground group-hover:text-primary');
         }
+        return;
       }
-      return;
     }
 
     const li = document.createElement('li');
     li.id = 'nav-email-hub';
     li.innerHTML = `
       <a href="/broadcasts?channel=email" class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${isEmailActive ? 'bg-primary text-primary-foreground shadow-sm font-semibold' : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}">
-        <svg class="h-[18px] w-[18px] transition-colors shrink-0 ${isEmailActive ? 'text-primary-foreground' : 'text-muted-foreground group-hover:text-primary'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-[18px] w-[18px] min-h-[18px] min-w-[18px] shrink-0 transition-colors ${isEmailActive ? 'text-primary-foreground' : 'text-muted-foreground group-hover:text-primary'}" style="width: 18px; height: 18px; min-width: 18px; min-height: 18px; display: inline-block;">
+          <rect width="20" height="16" x="2" y="4" rx="2"></rect>
+          <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
         </svg>
         <span class="flex-1 truncate">Email Hub</span>
         <span class="rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-primary/20 text-primary">New</span>
       </a>
     `;
+
+    li.querySelector('a')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      window.history.pushState(null, '', '/broadcasts?channel=email');
+      routeCheck();
+    });
 
     if (broadcastLink && broadcastLink.parentElement) {
       broadcastLink.parentElement.parentNode.insertBefore(li, broadcastLink.parentElement.nextSibling);
@@ -778,19 +835,22 @@
       }
 
       document.getElementById('btn-channel-wa')?.addEventListener('click', () => {
-        window.location.href = '/broadcasts';
+        window.history.pushState(null, '', '/broadcasts');
+        routeCheck();
       });
       document.getElementById('btn-channel-email')?.addEventListener('click', () => {
-        window.location.href = '/broadcasts?channel=email';
+        window.history.pushState(null, '', '/broadcasts?channel=email');
+        routeCheck();
       });
     }
 
     // If channel is Email, mount Email Broadcasts & AI Summaries view
     let emailHub = document.getElementById('vio-email-broadcasts-hub');
-    const existingContent = document.querySelector('main > div:not(#broadcast-channel-switcher):not(#vio-email-broadcasts-hub)');
 
     if (isEmailChannel) {
-      if (existingContent) existingContent.style.display = 'none';
+      document.querySelectorAll('main > div:not(#broadcast-channel-switcher):not(#vio-email-broadcasts-hub)').forEach(d => {
+        d.style.display = 'none';
+      });
 
       if (!emailHub) {
         emailHub = document.createElement('div');
@@ -803,8 +863,10 @@
         emailHub.style.display = 'block';
       }
     } else {
-      if (emailHub) emailHub.style.display = 'none';
-      if (existingContent) existingContent.style.display = '';
+      if (emailHub) emailHub.remove();
+      document.querySelectorAll('main > div:not(#broadcast-channel-switcher):not(#vio-email-broadcasts-hub)').forEach(d => {
+        d.style.display = '';
+      });
     }
   }
 
