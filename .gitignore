@@ -7,6 +7,11 @@ node_modules/
 .env*
 !.env.example
 
+# Local Agent & custom config
+.agents/
+skills-lock.json
+data/
+
 # Logs
 logs
 *.log

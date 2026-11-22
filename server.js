@@ -1,14 +1,103 @@
 const path = require('path')
 const http = require('http')
-const emailRouter = require('./email-service/email-router')
 
-// Intercept /api/email/* routes and inject password toggle script into HTML responses
-const SCRIPT_TAG = '<script src="/password-toggle.js" defer></script>'
+// Load environment variables early
+try {
+  require('dotenv').config({ path: path.join(__dirname, '.env.local') })
+} catch (e) {}
+
+const emailRouter = require('./email-service/email-router')
+const authPages = require('./auth-pages')
+const authLimit = require('./auth-limit')
+
+// Scripts injected into HTML responses
+const SCRIPT_TAGS = '<script src="/password-toggle.js" defer></script><script src="/vio-enhancements.js" defer></script>'
+
 const originalCreateServer = http.createServer
 http.createServer = function (requestListener) {
   const wrappedListener = (req, res) => {
-    if (req.url && req.url.startsWith('/api/email/')) {
+    const rawUrl = req.url || '/'
+    const parsedPath = rawUrl.split('?')[0]
+
+    // 1. Intercept /api/email/*
+    if (rawUrl.startsWith('/api/email/')) {
       return emailRouter.handle(req, res)
+    }
+
+    // 2. Intercept /auth/callback (password reset verification and token exchange)
+    if (parsedPath === '/auth/callback' || parsedPath === '/auth/callback/') {
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+      const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
+      const html = authPages.getAuthCallbackHtml(supabaseUrl, supabaseAnonKey)
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      return res.end(html)
+    }
+
+    // 3. Intercept /reset-password (password reset form with eye icon toggle)
+    if (parsedPath === '/reset-password' || parsedPath === '/reset-password/') {
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+      const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
+      const html = authPages.getResetPasswordHtml(supabaseUrl, supabaseAnonKey)
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      return res.end(html)
+    }
+
+    // 4. Intercept /api/auth/limit-status (5-user limit check)
+    if (parsedPath === '/api/auth/limit-status') {
+      authLimit.getUserCount().then(status => {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify(status))
+      }).catch(err => {
+        res.writeHead(500, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: err.message, allowed: true, count: 0, max: authLimit.MAX_USERS }))
+      })
+      return
+    }
+
+    // 5. Intercept /api/user/delete-account (Account deletion by authenticated user)
+    if (parsedPath === '/api/user/delete-account' && req.method === 'POST') {
+      let body = ''
+      req.on('data', chunk => { body += chunk })
+      req.on('end', async () => {
+        try {
+          const authHeader = req.headers['authorization'] || ''
+          const token = authHeader.replace(/^Bearer\s+/i, '').trim()
+          if (!token) {
+            res.writeHead(401, { 'Content-Type': 'application/json' })
+            return res.end(JSON.stringify({ error: 'Authentication token required to delete account' }))
+          }
+
+          const { createClient } = require('@supabase/supabase-js')
+          const supabase = createClient(
+            process.env.NEXT_PUBLIC_SUPABASE_URL,
+            process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+            { auth: { persistSession: false } }
+          )
+
+          const { data: { user }, error: userErr } = await supabase.auth.getUser(token)
+          if (userErr || !user) {
+            res.writeHead(401, { 'Content-Type': 'application/json' })
+            return res.end(JSON.stringify({ error: 'Invalid or expired session. Please sign in again.' }))
+          }
+
+          console.log(`[Account Delete] Deleting user account: ${user.id} (${user.email || 'no-email'})`)
+          await authLimit.removeUser(user.id)
+
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Set-Cookie': [
+              'sb-access-token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax',
+              'sb-refresh-token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax'
+            ]
+          })
+          return res.end(JSON.stringify({ success: true, message: 'Account deleted successfully' }))
+        } catch (err) {
+          console.error('[Account Delete] Error:', err)
+          res.writeHead(500, { 'Content-Type': 'application/json' })
+          return res.end(JSON.stringify({ error: err.message || 'Internal server error deleting account' }))
+        }
+      })
+      return
     }
 
     // For HTML document requests, avoid compression to allow script injection
@@ -43,7 +132,7 @@ http.createServer = function (requestListener) {
       if (checkHtml() && chunk) {
         let str = Buffer.isBuffer(chunk) ? chunk.toString(encoding || 'utf8') : String(chunk)
         if (str.includes('</body>')) {
-          str = str.replace('</body>', `${SCRIPT_TAG}</body>`)
+          str = str.replace('</body>', `${SCRIPT_TAGS}</body>`)
           chunk = Buffer.isBuffer(chunk) ? Buffer.from(str, encoding || 'utf8') : str
         }
       }
@@ -54,7 +143,7 @@ http.createServer = function (requestListener) {
       if (checkHtml() && chunk) {
         let str = Buffer.isBuffer(chunk) ? chunk.toString(encoding || 'utf8') : String(chunk)
         if (str.includes('</body>')) {
-          str = str.replace('</body>', `${SCRIPT_TAG}</body>`)
+          str = str.replace('</body>', `${SCRIPT_TAGS}</body>`)
           chunk = Buffer.isBuffer(chunk) ? Buffer.from(str, encoding || 'utf8') : str
         }
       }
