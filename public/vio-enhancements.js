@@ -806,49 +806,25 @@
   // Feature 3: Broadcasts "Email Broadcasts" & AI Summaries Hub
   // -------------------------------------------------------------
   function initBroadcastsEmailHub() {
-    const mainHeader = document.querySelector('header') || document.querySelector('main > div:first-child');
-    if (!mainHeader) return;
-
     const urlParams = new URLSearchParams(window.location.search);
     const isEmailChannel = urlParams.get('channel') === 'email';
 
-    // Inject Channel Switcher tabs at the top of Broadcasts if missing
-    let switcher = document.getElementById('broadcast-channel-switcher');
-    if (!switcher) {
-      switcher = document.createElement('div');
-      switcher.id = 'broadcast-channel-switcher';
-      switcher.className = 'mb-6 flex items-center gap-2 rounded-2xl border border-border bg-card p-1.5 shadow-xs max-w-md';
-      switcher.innerHTML = `
-        <button id="btn-channel-wa" type="button" class="flex-1 flex items-center justify-center gap-2 rounded-xl py-2 px-3 text-xs font-semibold transition-all ${!isEmailChannel ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted'}">
-          <svg class="size-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.04 14.69 2 12.04 2Z"/></svg>
-          WhatsApp Broadcasts
-        </button>
-        <button id="btn-channel-email" type="button" class="flex-1 flex items-center justify-center gap-2 rounded-xl py-2 px-3 text-xs font-semibold transition-all ${isEmailChannel ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted'}">
-          ${MAIL_ICON}
-          Email Broadcasts
-        </button>
-      `;
-
-      const mainContent = document.querySelector('main') || document.querySelector('.flex-1');
-      if (mainContent) {
-        mainContent.insertBefore(switcher, mainContent.firstChild);
-      }
-
-      document.getElementById('btn-channel-wa')?.addEventListener('click', () => {
-        window.history.pushState(null, '', '/broadcasts');
-        routeCheck();
-      });
-      document.getElementById('btn-channel-email')?.addEventListener('click', () => {
-        window.history.pushState(null, '', '/broadcasts?channel=email');
-        routeCheck();
-      });
-    }
+    // Remove legacy switcher if present
+    const existingSwitcher = document.getElementById('broadcast-channel-switcher');
+    if (existingSwitcher) existingSwitcher.remove();
 
     // If channel is Email, mount Email Broadcasts & AI Summaries view
     let emailHub = document.getElementById('vio-email-broadcasts-hub');
 
+    // Manage top header title to match view
+    const headerTitle = document.querySelector('header h1') || document.querySelector('main header h1') || document.querySelector('h1');
+
     if (isEmailChannel) {
-      document.querySelectorAll('main > div:not(#broadcast-channel-switcher):not(#vio-email-broadcasts-hub)').forEach(d => {
+      if (headerTitle && (headerTitle.textContent.trim() === 'Broadcasts' || headerTitle.textContent.trim() === 'WhatsApp Broadcasts')) {
+        headerTitle.textContent = 'Email Hub';
+      }
+
+      document.querySelectorAll('main > div:not(#vio-email-broadcasts-hub)').forEach(d => {
         d.style.display = 'none';
       });
 
@@ -864,7 +840,10 @@
       }
     } else {
       if (emailHub) emailHub.remove();
-      document.querySelectorAll('main > div:not(#broadcast-channel-switcher):not(#vio-email-broadcasts-hub)').forEach(d => {
+      if (headerTitle && headerTitle.textContent.trim() === 'Email Hub') {
+        headerTitle.textContent = 'Broadcasts';
+      }
+      document.querySelectorAll('main > div:not(#vio-email-broadcasts-hub)').forEach(d => {
         d.style.display = '';
       });
     }
