@@ -16,10 +16,9 @@ RUN npm ci --omit=dev || npm install --omit=dev
 COPY .next ./.next
 COPY public ./public
 COPY email-service ./email-service
-COPY data ./data
 COPY auth-limit.js auth-pages.js automations-handler.js flows-handler.js server.js ./
 
-# Create data directory if not present
+# Create data directory for runtime storage and persistent volume
 RUN mkdir -p /app/data
 
 EXPOSE 3000
