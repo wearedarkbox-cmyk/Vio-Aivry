@@ -1,3 +1,8 @@
+try {
+  const { AsyncLocalStorage } = require('async_hooks')
+  if (!globalThis.AsyncLocalStorage) globalThis.AsyncLocalStorage = AsyncLocalStorage
+} catch (e) {}
+
 const fs = require('fs')
 const path = require('path')
 const http = require('http')
