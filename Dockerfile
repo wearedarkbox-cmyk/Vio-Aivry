@@ -11,6 +11,8 @@ ENV HOSTNAME=0.0.0.0
 # Install dependencies (Debian-slim includes glibc required by sharp)
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev || npm install --omit=dev
+# Match Next.js runtime exactly to pre-compiled .next chunks while keeping package.json patched for security alerts
+RUN npm i next@16.2.6 --no-save
 
 # Copy built application assets and server modules
 COPY .next ./.next
