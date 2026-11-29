@@ -53,6 +53,12 @@ http.createServer = function (requestListener) {
       return fs.createReadStream(publicFilePath).pipe(res)
     }
 
+    // Health check endpoint
+    if (parsedPath === '/api/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      return res.end(JSON.stringify({ status: 'healthy', version: '2.3.7', timestamp: new Date().toISOString() }))
+    }
+
     // 1. Intercept /api/email/*
     if (rawUrl.startsWith('/api/email')) {
       return emailRouter.handle(req, res)
