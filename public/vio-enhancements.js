@@ -2150,14 +2150,14 @@ Marcus Vance</textarea>
       return;
     }
 
-    // Find the parent card of the webhook input
-    const webhookCard = webhookInput.closest('.rounded-xl, .rounded-lg, [class*="card"]') || webhookInput.parentElement?.parentElement?.parentElement;
+    // Find the outer Webhook Configuration card (start from parentElement so we never match the input itself)
+    const webhookCard = webhookInput.parentElement?.closest('[data-slot="card"], .bg-card');
     if (!webhookCard || !webhookCard.parentElement) return;
     if (document.getElementById('vio-whatsapp-app-secret-card')) return;
 
     const card = document.createElement('div');
     card.id = 'vio-whatsapp-app-secret-card';
-    card.className = 'rounded-xl border border-border bg-card text-card-foreground shadow-xs p-6 space-y-4 mt-6';
+    card.className = 'rounded-xl border border-border bg-card text-card-foreground shadow-xs p-6 space-y-4';
     card.innerHTML = `
       <div class="space-y-1.5">
         <h3 class="text-base font-semibold text-foreground">Meta app secret</h3>
@@ -2172,19 +2172,14 @@ Marcus Vance</textarea>
       <div id="vio-wa-secret-error" class="hidden rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive space-y-2"></div>
       <div class="space-y-2">
         <label for="vio-wa-app-secret-input" class="text-xs font-medium text-muted-foreground">App secret (32 hex characters)</label>
-        <div class="flex gap-2">
+        <div class="relative">
           <input
             id="vio-wa-app-secret-input"
             type="password"
             autocomplete="off"
             placeholder="Paste 32-character Meta app secret"
-            class="flex h-9 w-full rounded-md border border-border bg-muted px-3 py-1 text-sm font-mono text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            class="flex h-9 w-full rounded-md border border-border bg-muted px-3 py-1 pr-10 text-sm font-mono text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           />
-          <button
-            id="vio-wa-secret-toggle"
-            type="button"
-            class="inline-flex h-9 items-center justify-center rounded-md border border-border bg-background px-3 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-          >Show</button>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -2206,16 +2201,8 @@ Marcus Vance</textarea>
     const statusEl = document.getElementById('vio-wa-secret-status');
     const errorEl = document.getElementById('vio-wa-secret-error');
     const inputEl = document.getElementById('vio-wa-app-secret-input');
-    const toggleBtn = document.getElementById('vio-wa-secret-toggle');
     const saveBtn = document.getElementById('vio-wa-secret-save');
     const removeBtn = document.getElementById('vio-wa-secret-remove');
-
-    toggleBtn?.addEventListener('click', () => {
-      if (!inputEl) return;
-      const isPwd = inputEl.type === 'password';
-      inputEl.type = isPwd ? 'text' : 'password';
-      toggleBtn.textContent = isPwd ? 'Hide' : 'Show';
-    });
 
     async function loadStatus() {
       try {
