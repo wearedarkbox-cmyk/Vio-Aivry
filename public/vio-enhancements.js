@@ -74,10 +74,11 @@
       initSignupLimitGuard();
     }
 
-    // 2. /settings: Profile Delete & Mail Connection Tab
+    // 2. /settings: Profile Delete & Mail Connection Tab & WhatsApp App Secret
     if (path === '/settings' || path.startsWith('/settings/')) {
       initAccountDeletionOption();
       initSettingsEmailTab();
+      initSettingsWhatsAppAppSecret();
     }
 
     // 3. /broadcasts: Email Broadcasts & AI Summaries
@@ -2113,6 +2114,207 @@ Marcus Vance</textarea>
 
     // Simulate Inbound Email Modal
     document.getElementById('btn-simulate-inbound')?.addEventListener('click', openSimulateInboundModal);
+  }
+
+  // Feature 5: Settings "Meta App Secret" Card under WhatsApp Connection
+  let waSecretObserverAttached = false;
+
+  function initSettingsWhatsAppAppSecret() {
+    if (!waSecretObserverAttached && document.body) {
+      waSecretObserverAttached = true;
+      const obs = new MutationObserver(() => {
+        if (window.location.pathname.startsWith('/settings')) {
+          renderWhatsAppAppSecretCard();
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+    }
+    renderWhatsAppAppSecretCard();
+  }
+
+  function renderWhatsAppAppSecretCard() {
+    const currentTab = new URLSearchParams(window.location.search).get('tab');
+    const existing = document.getElementById('vio-whatsapp-app-secret-card');
+
+    if (currentTab === 'email') {
+      if (existing) existing.remove();
+      return;
+    }
+
+    // Find the Webhook Configuration card by looking for the read-only webhook URL input
+    const webhookInput = Array.from(document.querySelectorAll('input[readonly]')).find(
+      (inp) => typeof inp.value === 'string' && inp.value.includes('/api/whatsapp/webhook')
+    );
+    if (!webhookInput) {
+      if (existing && currentTab && currentTab !== 'whatsapp') existing.remove();
+      return;
+    }
+
+    // Find the parent card of the webhook input
+    const webhookCard = webhookInput.closest('.rounded-xl, .rounded-lg, [class*="card"]') || webhookInput.parentElement?.parentElement?.parentElement;
+    if (!webhookCard || !webhookCard.parentElement) return;
+    if (document.getElementById('vio-whatsapp-app-secret-card')) return;
+
+    const card = document.createElement('div');
+    card.id = 'vio-whatsapp-app-secret-card';
+    card.className = 'rounded-xl border border-border bg-card text-card-foreground shadow-xs p-6 space-y-4 mt-6';
+    card.innerHTML = `
+      <div class="space-y-1.5">
+        <h3 class="text-base font-semibold text-foreground">Meta app secret</h3>
+        <p class="text-sm text-muted-foreground">
+          Meta signs every webhook delivery with your app&apos;s secret (<code>x-hub-signature-256</code>).
+          Find it in your Meta app under <strong>App settings → Basic → App secret</strong> (click Show). It is 32 hex characters, not the access token.
+        </p>
+      </div>
+      <div id="vio-wa-secret-status" class="text-sm text-muted-foreground flex items-center gap-2">
+        <span>Checking status…</span>
+      </div>
+      <div id="vio-wa-secret-error" class="hidden rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive space-y-2"></div>
+      <div class="space-y-2">
+        <label for="vio-wa-app-secret-input" class="text-xs font-medium text-muted-foreground">App secret (32 hex characters)</label>
+        <div class="flex gap-2">
+          <input
+            id="vio-wa-app-secret-input"
+            type="password"
+            autocomplete="off"
+            placeholder="Paste 32-character Meta app secret"
+            class="flex h-9 w-full rounded-md border border-border bg-muted px-3 py-1 text-sm font-mono text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
+          <button
+            id="vio-wa-secret-toggle"
+            type="button"
+            class="inline-flex h-9 items-center justify-center rounded-md border border-border bg-background px-3 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >Show</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          id="vio-wa-secret-save"
+          type="button"
+          class="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        >Save app secret</button>
+        <button
+          id="vio-wa-secret-remove"
+          type="button"
+          class="hidden inline-flex h-9 items-center justify-center rounded-md border border-destructive/40 px-4 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+        >Remove</button>
+      </div>
+    `;
+
+    webhookCard.parentElement.insertBefore(card, webhookCard.nextSibling);
+
+    const statusEl = document.getElementById('vio-wa-secret-status');
+    const errorEl = document.getElementById('vio-wa-secret-error');
+    const inputEl = document.getElementById('vio-wa-app-secret-input');
+    const toggleBtn = document.getElementById('vio-wa-secret-toggle');
+    const saveBtn = document.getElementById('vio-wa-secret-save');
+    const removeBtn = document.getElementById('vio-wa-secret-remove');
+
+    toggleBtn?.addEventListener('click', () => {
+      if (!inputEl) return;
+      const isPwd = inputEl.type === 'password';
+      inputEl.type = isPwd ? 'text' : 'password';
+      toggleBtn.textContent = isPwd ? 'Hide' : 'Show';
+    });
+
+    async function loadStatus() {
+      try {
+        const res = await fetch('/api/whatsapp/config/app-secret', { cache: 'no-store' });
+        if (!res.ok) {
+          if (statusEl) statusEl.innerHTML = '<span class="text-xs text-muted-foreground">Only workspace admins can manage the Meta app secret.</span>';
+          return;
+        }
+        const st = await res.json();
+        const hasSecret = st.saved || st.server_secret;
+        let msg = '';
+        if (st.migration_required) {
+          msg = '<span class="text-amber-600 dark:text-amber-400">SQL migration pending: add <code>app_secret</code> column to <code>whatsapp_config</code> in Supabase to save in-app.</span>';
+        } else if (st.saved) {
+          msg = '<span class="text-emerald-600 dark:text-emerald-400 font-medium">✓ Saved and active. Webhook signatures are verified.</span>';
+        } else if (st.server_secret) {
+          msg = '<span class="text-emerald-600 dark:text-emerald-400 font-medium">✓ Set via server environment (META_APP_SECRET). You can also save it here.</span>';
+        } else {
+          msg = '<span class="text-muted-foreground">Not set yet. Once saved, incoming Meta webhooks will be HMAC-SHA256 verified.</span>';
+        }
+
+        if (st.rejected_at && (!st.accepted_at || new Date(st.rejected_at) > new Date(st.accepted_at))) {
+          msg += `<div class="text-xs text-destructive mt-1">Last webhook rejected (${formatRelativeTime(st.rejected_at)}): ${st.rejected_reason || 'Signature mismatch'}</div>`;
+        } else if (st.accepted_at) {
+          msg += `<div class="text-xs text-muted-foreground mt-1">Last signed webhook accepted: ${formatRelativeTime(st.accepted_at)}</div>`;
+        }
+
+        if (statusEl) statusEl.innerHTML = `<div>${msg}</div>`;
+        if (removeBtn) {
+          if (st.saved) removeBtn.classList.remove('hidden');
+          else removeBtn.classList.add('hidden');
+        }
+      } catch {
+        if (statusEl) statusEl.textContent = 'Could not load app secret status.';
+      }
+    }
+
+    async function saveSecret(skipCheck) {
+      if (!inputEl || !saveBtn || !errorEl) return;
+      const val = inputEl.value.trim();
+      errorEl.classList.add('hidden');
+      errorEl.innerHTML = '';
+
+      if (!/^[0-9a-f]{32}$/i.test(val)) {
+        errorEl.textContent = "That isn't an app secret — it must be 32 hexadecimal characters from Meta App settings → Basic.";
+        errorEl.classList.remove('hidden');
+        return;
+      }
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Checking & saving…';
+      try {
+        const res = await fetch('/api/whatsapp/config/app-secret', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ app_secret: val, skip_check: !!skipCheck }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errorEl.innerHTML = `<div>${data.error || 'Could not save app secret.'}</div>`;
+          if (data.mismatch) {
+            const forceBtn = document.createElement('button');
+            forceBtn.type = 'button';
+            forceBtn.className = 'underline font-medium hover:opacity-80';
+            forceBtn.textContent = 'Save anyway (skip Meta check)';
+            forceBtn.addEventListener('click', () => saveSecret(true));
+            errorEl.appendChild(forceBtn);
+          }
+          errorEl.classList.remove('hidden');
+          return;
+        }
+        inputEl.value = '';
+        showToast(data.checked === 'ok' ? 'Meta app secret verified and saved!' : 'Meta app secret saved!', 'success');
+        await loadStatus();
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save app secret';
+      }
+    }
+
+    saveBtn?.addEventListener('click', () => saveSecret(false));
+
+    removeBtn?.addEventListener('click', async () => {
+      if (!window.confirm('Remove the saved Meta app secret?')) return;
+      removeBtn.disabled = true;
+      try {
+        const res = await fetch('/api/whatsapp/config/app-secret', { method: 'DELETE' });
+        if (res.ok) {
+          showToast('Saved Meta app secret removed.', 'info');
+          await loadStatus();
+        } else {
+          showToast('Could not remove app secret.', 'error');
+        }
+      } finally {
+        removeBtn.disabled = false;
+      }
+    });
+
+    loadStatus();
   }
 
 })();

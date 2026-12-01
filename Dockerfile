@@ -18,7 +18,7 @@ RUN npm i next@16.2.6 --no-save
 COPY .next ./.next
 COPY public ./public
 COPY email-service ./email-service
-COPY auth-limit.js auth-pages.js automations-handler.js flows-handler.js server.js ./
+COPY auth-limit.js auth-pages.js automations-handler.js flows-handler.js whatsapp-handler.js server.js ./
 
 # Create data directory for runtime storage and persistent volume
 RUN mkdir -p /app/data

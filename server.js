@@ -17,6 +17,7 @@ const authPages = require('./auth-pages')
 const authLimit = require('./auth-limit')
 const automationsHandler = require('./automations-handler')
 const flowsHandler = require('./flows-handler')
+const whatsappHandler = require('./whatsapp-handler')
 
 // Scripts and styles injected into HTML responses
 const CACHE_VERSION = 'v=2.3.6_' + Date.now()
@@ -72,6 +73,15 @@ http.createServer = function (requestListener) {
     // 3. Intercept /api/flows/* (starter templates, flows CRUD, activation without RLS error)
     if (rawUrl.startsWith('/api/flows')) {
       return flowsHandler.handle(req, res)
+    }
+
+    // 3b. Intercept WhatsApp app-secret, webhook verification/signature, and config precheck
+    if (
+      parsedPath === '/api/whatsapp/config/app-secret' ||
+      parsedPath === '/api/whatsapp/webhook' ||
+      (parsedPath === '/api/whatsapp/config' && req.method === 'POST')
+    ) {
+      return whatsappHandler.handle(req, res, requestListener)
     }
 
     // 4. Intercept /api/ai/autoreply/conv_* (Email conversation takeover toggle)
