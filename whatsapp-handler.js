@@ -427,6 +427,28 @@ async function handleAppSecret(req, res) {
   return sendJson(res, 405, { error: 'Method not allowed' });
 }
 
+function maskSecret(val) {
+  if (!val || typeof val !== 'string') return '(empty)';
+  if (val.length <= 6) return '***';
+  return `${val.slice(0, 3)}...${val.slice(-2)} (len=${val.length})`;
+}
+
+function describeSupabaseKeyRole() {
+  const k = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!k) return 'missing (falling back to anon)';
+  if (k.startsWith('sb_secret_')) return 'sb_secret';
+  try {
+    const parts = k.split('.');
+    if (parts.length === 3) {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+      return payload.role || 'unknown-jwt';
+    }
+  } catch {
+    // ignore
+  }
+  return 'custom';
+}
+
 async function handleWebhookGet(req, res) {
   try {
     const parsedUrl = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
@@ -434,12 +456,23 @@ async function handleWebhookGet(req, res) {
     const challenge = parsedUrl.searchParams.get('hub.challenge');
     const verifyToken = parsedUrl.searchParams.get('hub.verify_token');
 
+    console.log('[webhook GET] incoming verification:', {
+      mode,
+      hasChallenge: !!challenge,
+      incomingToken: maskSecret(verifyToken),
+      envFallbackSet: !!process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+      supabaseKeyRole: describeSupabaseKeyRole(),
+      encryptionKeySet: !!getEncryptionKey(),
+    });
+
     if (mode !== 'subscribe' || !challenge || !verifyToken) {
+      console.warn('[webhook GET] 400 missing verification parameters');
       return sendJson(res, 400, { error: 'Missing verification parameters' });
     }
 
     // Check env fallback first if configured
     if (process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN && process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN === verifyToken) {
+      console.log('[webhook GET] 200 matched WHATSAPP_WEBHOOK_VERIFY_TOKEN env var');
       res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
       return res.end(challenge);
     }
@@ -447,25 +480,35 @@ async function handleWebhookGet(req, res) {
     const db = getSupabaseAdmin();
     const { data: configs, error } = await db.from('whatsapp_config').select('id, verify_token');
 
+    console.log('[webhook GET] db lookup:', {
+      error: error ? error.message : null,
+      rowCount: Array.isArray(configs) ? configs.length : 0,
+    });
+
     if (error || !configs) {
+      console.error('[webhook GET] 403 verification failed due to DB error:', error?.message);
       return sendJson(res, 403, { error: 'Verification failed' });
     }
 
     let matchedConfig = null;
     for (const cfg of configs) {
-      if (!cfg.verify_token) continue;
+      if (!cfg.verify_token) {
+        console.log(`[webhook GET] row ${cfg.id}: verify_token is null/empty`);
+        continue;
+      }
       try {
-        if (decrypt(cfg.verify_token) === verifyToken) {
+        const decrypted = decrypt(cfg.verify_token);
+        const isMatch = decrypted === verifyToken;
+        console.log(`[webhook GET] row ${cfg.id}: decrypted=${maskSecret(decrypted)}, match=${isMatch}`);
+        if (isMatch) {
           matchedConfig = cfg;
           break;
         }
-      } catch {
-        // Ignore malformed/other-key rows
+      } catch (decErr) {
+        console.error(`[webhook GET] row ${cfg.id}: decrypt failed:`, decErr.message);
       }
     }
 
-    // If no whatsapp_config rows exist at all yet (initial setup before saving), allow challenge only if env isn't blocking,
-    // OR strictly require match when configs exist. Wait: waHcrm strictly requires a match in whatsapp_config.
     if (matchedConfig) {
       if (isLegacyFormat(matchedConfig.verify_token)) {
         db.from('whatsapp_config')
@@ -474,10 +517,12 @@ async function handleWebhookGet(req, res) {
           .then(() => {})
           .catch(() => {});
       }
+      console.log(`[webhook GET] 200 verified via row ${matchedConfig.id}`);
       res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
       return res.end(challenge);
     }
 
+    console.warn('[webhook GET] 403 Verification token mismatch (no matching row found)');
     return sendJson(res, 403, { error: 'Verification token mismatch' });
   } catch (err) {
     console.error('[webhook GET] error:', err);
@@ -503,11 +548,21 @@ async function handleWebhookPost(req, res, nextListener) {
     if (check.hasSecrets && !check.valid) {
       webhookStatus.rejected_at = new Date().toISOString();
       webhookStatus.rejected_reason = signature ? 'Signature mismatch' : 'Missing x-hub-signature-256 header';
+      console.warn('[webhook POST] 401 rejected:', {
+        reason: webhookStatus.rejected_reason,
+        hasSignatureHeader: !!signature,
+        serverSecretCount: serverAppSecrets().length,
+        savedSecretCount: saved.length,
+        bodyBytes: rawBuf.length,
+      });
       return sendJson(res, 401, { error: 'Invalid webhook signature' });
     }
 
     if (check.hasSecrets && check.valid) {
       webhookStatus.accepted_at = new Date().toISOString();
+      console.log('[webhook POST] signature verified, forwarding to Next.js');
+    } else {
+      console.log('[webhook POST] no app secrets configured, forwarding to Next.js');
     }
 
     return forwardWithBody(req, res, rawBuf, nextListener);
