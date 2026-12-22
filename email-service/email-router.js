@@ -11,6 +11,8 @@ class EmailRouter {
     res.setHeader('Content-Type', 'application/json')
 
     try {
+      await emailService.ensureHydrated()
+
       // 1. Status / Health Endpoint
       if (req.method === 'GET' && pathname === '/api/email/status') {
         const config = emailService.getConfig()
@@ -67,6 +69,7 @@ class EmailRouter {
 
       // 5. Email Conversations & AI Chat Endpoints
       if (req.method === 'GET' && pathname === '/api/email/conversations') {
+        await emailService.syncGmailInbox().catch(() => {})
         return res.end(JSON.stringify({ conversations: emailService.getConversations() }))
       }
 
@@ -126,6 +129,7 @@ class EmailRouter {
 
       // 6. Email Threads / History Endpoint
       if (req.method === 'GET' && (pathname === '/api/email/history' || pathname === '/api/email/threads')) {
+        await emailService.syncGmailInbox().catch(() => {})
         return res.end(JSON.stringify({ threads: emailService.history, history: emailService.history }))
       }
 

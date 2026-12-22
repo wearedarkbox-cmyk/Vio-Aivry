@@ -1,6 +1,7 @@
 const nodemailer = require('nodemailer')
 const fs = require('fs')
 const path = require('path')
+const { createClient } = require('@supabase/supabase-js')
 
 const DATA_DIR = path.join(__dirname, '..', 'data')
 const CONFIG_FILE = path.join(DATA_DIR, 'email-config.json')
@@ -11,6 +12,18 @@ const CONVERSATIONS_FILE = path.join(DATA_DIR, 'email-conversations.json')
 // Ensure data directory exists
 if (!fs.existsSync(DATA_DIR)) {
   try { fs.mkdirSync(DATA_DIR, { recursive: true }) } catch (e) {}
+}
+
+let _supabaseAdmin = null
+function getSupabaseAdmin() {
+  if (_supabaseAdmin) return _supabaseAdmin
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) return null
+  _supabaseAdmin = createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  return _supabaseAdmin
 }
 
 /**
@@ -31,9 +44,109 @@ class EmailService {
   constructor() {
     this.history = this.loadHistory()
     this.conversations = this.loadConversations()
+    this.broadcasts = this.loadBroadcastsLocal()
+    this.customConfig = this.loadCustomConfigLocal()
+    this._hydrated = false
+    this._hydratingPromise = null
+    this._lastGmailSyncAt = 0
+    this._gmailSyncing = false
   }
 
-  loadCustomConfig() {
+  loadBroadcastsLocal() {
+    try {
+      if (fs.existsSync(BROADCASTS_FILE)) {
+        const data = JSON.parse(fs.readFileSync(BROADCASTS_FILE, 'utf8'))
+        if (Array.isArray(data)) return data
+      }
+    } catch (e) {}
+    return []
+  }
+
+  async ensureHydrated() {
+    if (this._hydrated) return
+    if (this._hydratingPromise) return this._hydratingPromise
+
+    this._hydratingPromise = (async () => {
+      const db = getSupabaseAdmin()
+      if (!db) {
+        this._hydrated = true
+        return
+      }
+      try {
+        const [cfgRes, convRes, bcRes, histRes] = await Promise.all([
+          db.from('email_config').select('config').eq('id', 'default').maybeSingle(),
+          db.from('email_conversations').select('*').order('last_message_at', { ascending: false }).limit(200),
+          db.from('email_broadcasts').select('*').order('created_at', { ascending: false }).limit(50),
+          db.from('email_history').select('*').order('received_at', { ascending: false }).limit(100),
+        ])
+
+        if (cfgRes.data && cfgRes.data.config && Object.keys(cfgRes.data.config).length > 0) {
+          this.customConfig = { ...this.customConfig, ...cfgRes.data.config }
+        }
+
+        if (Array.isArray(convRes.data) && convRes.data.length > 0) {
+          this.conversations = convRes.data.map((row) => ({
+            id: row.id,
+            contact: {
+              name: row.contact_name || row.contact_email,
+              email: row.contact_email,
+              avatar: (row.contact_name || row.contact_email || 'C').slice(0, 2).toUpperCase(),
+            },
+            subject: row.subject || '(No Subject)',
+            channel: 'email',
+            status: row.status || 'open',
+            aiAutoReplyDisabled: !!row.ai_auto_reply_disabled,
+            assignedAgent: row.assigned_agent || null,
+            unread: !!row.unread,
+            summary: row.summary || null,
+            messages: Array.isArray(row.messages) ? row.messages : [],
+            createdAt: row.created_at,
+            lastMessageAt: row.last_message_at,
+          }))
+        }
+
+        if (Array.isArray(bcRes.data) && bcRes.data.length > 0) {
+          this.broadcasts = bcRes.data.map((row) => ({
+            id: row.id,
+            name: row.name,
+            subject: row.subject,
+            bodyTemplate: row.body_template,
+            totalCount: row.total_count,
+            sentCount: row.sent_count,
+            failedCount: row.failed_count,
+            status: row.status,
+            recipients: row.recipients || [],
+            errors: row.errors || [],
+            createdAt: row.created_at,
+            completedAt: row.completed_at,
+          }))
+        }
+
+        if (Array.isArray(histRes.data) && histRes.data.length > 0) {
+          this.history = histRes.data.map((row) => ({
+            id: row.id,
+            from: row.from_addr,
+            to: row.to_addr,
+            subject: row.subject,
+            body: row.body,
+            provider: row.provider,
+            messageId: row.provider_message_id,
+            summary: row.summary || null,
+            aiReplySent: !!row.ai_reply_sent,
+            receivedAt: row.received_at,
+          }))
+        }
+      } catch (e) {
+        console.warn('[EmailService] Supabase hydrate warning:', e.message)
+      } finally {
+        this._hydrated = true
+      }
+    })()
+
+    return this._hydratingPromise
+  }
+
+  loadCustomConfigLocal() {
     try {
       if (fs.existsSync(CONFIG_FILE)) {
         return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) || {}
@@ -44,15 +157,30 @@ class EmailService {
     return {}
   }
 
+  loadCustomConfig() {
+    return this.customConfig || this.loadCustomConfigLocal()
+  }
+
   saveCustomConfig(newConfig) {
     try {
       const existing = this.loadCustomConfig()
       const merged = { ...existing, ...newConfig, updatedAt: new Date().toISOString() }
-      fs.writeFileSync(CONFIG_FILE, JSON.stringify(merged, null, 2), 'utf8')
+      this.customConfig = merged
+      try {
+        fs.writeFileSync(CONFIG_FILE, JSON.stringify(merged, null, 2), 'utf8')
+      } catch {}
+      const db = getSupabaseAdmin()
+      if (db) {
+        db.from('email_config')
+          .upsert({ id: 'default', config: merged, updated_at: merged.updatedAt }, { onConflict: 'id' })
+          .then(({ error }) => {
+            if (error) console.warn('[EmailService] Supabase config save error:', error.message)
+          })
+      }
       console.log('[EmailService] Custom email config saved successfully.')
       return merged
     } catch (e) {
-      console.error('[EmailService] Error saving email-config.json:', e.message)
+      console.error('[EmailService] Error saving email config:', e.message)
       throw e
     }
   }
@@ -71,6 +199,29 @@ class EmailService {
     try {
       fs.writeFileSync(HISTORY_FILE, JSON.stringify(this.history.slice(0, 100), null, 2), 'utf8')
     } catch (e) {}
+    const db = getSupabaseAdmin()
+    const latest = this.history[0]
+    if (db && latest) {
+      db.from('email_history')
+        .upsert(
+          {
+            id: latest.id,
+            from_addr: latest.from,
+            to_addr: latest.to,
+            subject: latest.subject,
+            body: latest.body,
+            provider: latest.provider,
+            provider_message_id: latest.messageId || null,
+            summary: latest.summary || null,
+            ai_reply_sent: !!latest.aiReplySent,
+            received_at: latest.receivedAt || new Date().toISOString(),
+          },
+          { onConflict: 'id' }
+        )
+        .then(({ error }) => {
+          if (error) console.warn('[EmailService] Supabase history save error:', error.message)
+        })
+    }
   }
 
   getConfig() {
@@ -493,7 +644,7 @@ class EmailService {
         .replace(/\{\{phone\}\}/gi, phone)
 
       try {
-        await this.sendEmail({
+        const sendRes = await this.sendEmail({
           to: toEmail,
           subject: personalizedSubject,
           text: personalizedBody,
@@ -501,8 +652,46 @@ class EmailService {
           replyTo: from || (config.provider === 'gmail' ? undefined : config.smtpFrom)
         })
 
+        const sentAt = new Date().toISOString()
         broadcastRecord.sentCount++
-        broadcastRecord.recipients.push({ email: toEmail, name: fullName, status: 'sent', sentAt: new Date().toISOString() })
+        broadcastRecord.recipients.push({ email: toEmail, name: fullName, status: 'sent', sentAt })
+
+        // Record outbound campaign email in Email Chat conversations so it's visible and persisted
+        const lowerEmail = toEmail.toLowerCase()
+        let conv = this.conversations.find((c) => c.contact && c.contact.email.toLowerCase() === lowerEmail)
+        if (!conv) {
+          conv = {
+            id: 'conv_' + Date.now() + '_' + i,
+            contact: {
+              name: hasRealName ? rawName : toEmail,
+              email: lowerEmail,
+              avatar: (hasRealName ? rawName : lowerEmail).slice(0, 2).toUpperCase(),
+            },
+            subject: personalizedSubject,
+            channel: 'email',
+            status: 'open',
+            aiAutoReplyDisabled: false,
+            assignedAgent: null,
+            unread: false,
+            createdAt: sentAt,
+            lastMessageAt: sentAt,
+            messages: [],
+          }
+          this.conversations.unshift(conv)
+        }
+        conv.messages.push({
+          id: 'msg_out_' + Date.now() + '_' + i,
+          sender_type: 'agent',
+          from: config.provider === 'gmail' ? 'Vio CRM (Gmail)' : (config.smtpFrom || 'Vio CRM'),
+          to: lowerEmail,
+          subject: personalizedSubject,
+          body: personalizedBody,
+          sentAt,
+          status: 'sent',
+          providerResult: sendRes,
+        })
+        conv.lastMessageAt = sentAt
+        this.saveConversationToSupabase(conv)
       } catch (err) {
         console.error(`[EmailBroadcast] Failed to send to ${toEmail}:`, err.message)
         broadcastRecord.failedCount++
@@ -520,31 +709,51 @@ class EmailService {
 
     // Save to broadcasts log
     this.saveBroadcastRecord(broadcastRecord)
+    this.saveConversations()
 
     return broadcastRecord
   }
 
   saveBroadcastRecord(record) {
+    if (!this.broadcasts) this.broadcasts = []
+    this.broadcasts.unshift(record)
+    if (this.broadcasts.length > 50) this.broadcasts.pop()
     try {
-      let broadcasts = []
-      if (fs.existsSync(BROADCASTS_FILE)) {
-        broadcasts = JSON.parse(fs.readFileSync(BROADCASTS_FILE, 'utf8')) || []
-      }
-      broadcasts.unshift(record)
-      if (broadcasts.length > 50) broadcasts.pop()
-      fs.writeFileSync(BROADCASTS_FILE, JSON.stringify(broadcasts, null, 2), 'utf8')
+      fs.writeFileSync(BROADCASTS_FILE, JSON.stringify(this.broadcasts, null, 2), 'utf8')
     } catch (e) {
       console.warn('[EmailService] Error saving broadcast record:', e.message)
+    }
+    const db = getSupabaseAdmin()
+    if (db) {
+      db.from('email_broadcasts')
+        .upsert(
+          {
+            id: record.id,
+            name: record.name,
+            subject: record.subject,
+            body_template: record.bodyTemplate,
+            total_count: record.totalCount || 0,
+            sent_count: record.sentCount || 0,
+            failed_count: record.failedCount || 0,
+            status: record.status || 'completed',
+            recipients: record.recipients || [],
+            errors: record.errors || [],
+            created_at: record.createdAt || new Date().toISOString(),
+            completed_at: record.completedAt || new Date().toISOString(),
+          },
+          { onConflict: 'id' }
+        )
+        .then(({ error }) => {
+          if (error) console.warn('[EmailService] Supabase broadcast save error:', error.message)
+        })
     }
   }
 
   getBroadcasts() {
-    try {
-      if (fs.existsSync(BROADCASTS_FILE)) {
-        return JSON.parse(fs.readFileSync(BROADCASTS_FILE, 'utf8')) || []
-      }
-    } catch (e) {}
-    return []
+    if (Array.isArray(this.broadcasts) && this.broadcasts.length > 0) {
+      return this.broadcasts
+    }
+    return this.loadBroadcastsLocal()
   }
 
   /**
@@ -783,11 +992,40 @@ Respond ONLY with valid JSON.`
     return []
   }
 
+  saveConversationToSupabase(conv) {
+    const db = getSupabaseAdmin()
+    if (!db || !conv) return
+    db.from('email_conversations')
+      .upsert(
+        {
+          id: conv.id,
+          contact_email: conv.contact?.email || '',
+          contact_name: conv.contact?.name || null,
+          subject: conv.subject || '(No Subject)',
+          status: conv.status || 'open',
+          unread: !!conv.unread,
+          ai_auto_reply_disabled: !!conv.aiAutoReplyDisabled,
+          assigned_agent: conv.assignedAgent || null,
+          summary: conv.summary || null,
+          messages: conv.messages || [],
+          last_message_at: conv.lastMessageAt || new Date().toISOString(),
+          created_at: conv.createdAt || new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      )
+      .then(({ error }) => {
+        if (error) console.warn('[EmailService] Supabase conv save error:', error.message)
+      })
+  }
+
   saveConversations() {
     try {
       fs.writeFileSync(CONVERSATIONS_FILE, JSON.stringify(this.conversations, null, 2), 'utf8')
     } catch (e) {
       console.warn('[EmailService] Error saving conversations:', e.message)
+    }
+    for (const conv of this.conversations.slice(0, 30)) {
+      this.saveConversationToSupabase(conv)
     }
   }
 
@@ -904,6 +1142,8 @@ Respond ONLY with valid JSON.`
     if (idx !== -1) {
       this.conversations.splice(idx, 1)
       this.saveConversations()
+      const db = getSupabaseAdmin()
+      if (db) db.from('email_conversations').delete().eq('id', id).then(() => {})
       return true
     }
     return false
@@ -914,7 +1154,135 @@ Respond ONLY with valid JSON.`
     this.history = []
     this.saveConversations()
     this.saveHistory()
+    const db = getSupabaseAdmin()
+    if (db) {
+      db.from('email_conversations').delete().neq('id', '').then(() => {})
+      db.from('email_history').delete().neq('id', '').then(() => {})
+    }
     return true
+  }
+
+  decodeGmailBody(payload) {
+    if (!payload) return { text: '', html: '' }
+    let text = ''
+    let html = ''
+    const walk = (part) => {
+      if (!part) return
+      if (part.mimeType === 'text/plain' && part.body?.data && !text) {
+        text = Buffer.from(part.body.data, 'base64url').toString('utf8')
+      } else if (part.mimeType === 'text/html' && part.body?.data && !html) {
+        html = Buffer.from(part.body.data, 'base64url').toString('utf8')
+      }
+      if (Array.isArray(part.parts)) part.parts.forEach(walk)
+    }
+    walk(payload)
+    if (!text && html) {
+      text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+    }
+    return { text, html }
+  }
+
+  async syncGmailInbox({ force = false } = {}) {
+    await this.ensureHydrated()
+    const config = this.getConfig()
+    if (config.provider !== 'gmail' || !config.gmailClientId || !config.gmailRefreshToken) {
+      return { synced: 0, skipped: 'not_gmail' }
+    }
+    const now = Date.now()
+    if (!force && (this._gmailSyncing || now - this._lastGmailSyncAt < 15000)) {
+      return { synced: 0, skipped: 'throttled' }
+    }
+    this._gmailSyncing = true
+    this._lastGmailSyncAt = now
+
+    try {
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: config.gmailClientId,
+          client_secret: config.gmailClientSecret || '',
+          refresh_token: config.gmailRefreshToken,
+          grant_type: 'refresh_token',
+        }),
+      })
+      const tokenData = await tokenRes.json()
+      if (!tokenData.access_token) {
+        return { synced: 0, error: 'token_refresh_failed' }
+      }
+
+      const headers = { Authorization: `Bearer ${tokenData.access_token}` }
+      const user = config.gmailUser || 'me'
+
+      // Get the connected account's email address so we don't ingest our own sent mails
+      let selfEmail = ''
+      try {
+        const profRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/${user}/profile`, { headers })
+        if (profRes.ok) {
+          const prof = await profRes.json()
+          selfEmail = (prof.emailAddress || '').toLowerCase()
+        }
+      } catch {}
+
+      const listRes = await fetch(
+        `https://gmail.googleapis.com/gmail/v1/users/${user}/messages?q=${encodeURIComponent('in:inbox newer_than:7d')}&maxResults=15`,
+        { headers }
+      )
+      if (!listRes.ok) return { synced: 0, error: 'list_failed' }
+      const listData = await listRes.json()
+      const msgRefs = Array.isArray(listData.messages) ? listData.messages : []
+
+      const knownIds = new Set()
+      for (const h of this.history) {
+        if (h.messageId) knownIds.add(h.messageId)
+      }
+      for (const c of this.conversations) {
+        for (const m of c.messages || []) {
+          if (m.providerMessageId) knownIds.add(m.providerMessageId)
+        }
+      }
+
+      let synced = 0
+      // Process oldest-first so thread order is chronological
+      for (const ref of [...msgRefs].reverse()) {
+        if (!ref.id || knownIds.has(ref.id)) continue
+        const detailRes = await fetch(
+          `https://gmail.googleapis.com/gmail/v1/users/${user}/messages/${ref.id}?format=full`,
+          { headers }
+        )
+        if (!detailRes.ok) continue
+        const detail = await detailRes.json()
+        const hdrs = (detail.payload && Array.isArray(detail.payload.headers)) ? detail.payload.headers : []
+        const getHdr = (n) => (hdrs.find((h) => h.name.toLowerCase() === n.toLowerCase())?.value || '')
+        const from = getHdr('From')
+        const to = getHdr('To')
+        const subject = getHdr('Subject') || '(No Subject)'
+        const fromEmailMatch = from.match(/<([^>]+)>/)
+        const cleanFrom = (fromEmailMatch ? fromEmailMatch[1] : from).trim().toLowerCase()
+
+        if (!cleanFrom || (selfEmail && cleanFrom === selfEmail)) continue
+        // Skip automated Google/Mailer-Daemon bounces if desired? Keep real users
+        const { text, html } = this.decodeGmailBody(detail.payload)
+        await this.processIncomingEmail({
+          from,
+          to: to || selfEmail,
+          subject,
+          text,
+          html,
+          messageId: ref.id,
+          provider: 'gmail',
+        })
+        knownIds.add(ref.id)
+        synced++
+      }
+
+      return { synced }
+    } catch (e) {
+      console.warn('[EmailService] Gmail inbox sync error:', e.message)
+      return { synced: 0, error: e.message }
+    } finally {
+      this._gmailSyncing = false
+    }
   }
 
 
