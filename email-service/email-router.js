@@ -1,4 +1,36 @@
+const { createServerClient } = require('@supabase/ssr')
 const emailService = require('./email-service')
+
+function parseCookies(cookieHeader) {
+  const list = []
+  if (!cookieHeader) return list
+  for (const pair of cookieHeader.split(';')) {
+    const idx = pair.indexOf('=')
+    if (idx === -1) continue
+    const name = pair.slice(0, idx).trim()
+    const value = pair.slice(idx + 1).trim()
+    if (name) list.push({ name, value })
+  }
+  return list
+}
+
+async function requireEmailAuth(req) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!url || !anonKey) return { error: 'Auth not configured', status: 500 }
+
+  const supabase = createServerClient(url, anonKey, {
+    cookies: {
+      getAll() {
+        return parseCookies(req.headers.cookie)
+      },
+      setAll() {},
+    },
+  })
+  const { data: { user }, error } = await supabase.auth.getUser()
+  if (error || !user) return { error: 'Unauthorized', status: 401 }
+  return { user }
+}
 
 /**
  * HTTP Router for Email Webhooks and APIs
@@ -12,6 +44,15 @@ class EmailRouter {
 
     try {
       await emailService.ensureHydrated()
+
+      // Enforce Supabase authentication on all non-webhook /api/email/* endpoints
+      if (!pathname.startsWith('/api/email/webhook/')) {
+        const auth = await requireEmailAuth(req)
+        if (auth.error) {
+          res.statusCode = auth.status
+          return res.end(JSON.stringify({ error: auth.error }))
+        }
+      }
 
       // 1. Status / Health Endpoint
       if (req.method === 'GET' && pathname === '/api/email/status') {

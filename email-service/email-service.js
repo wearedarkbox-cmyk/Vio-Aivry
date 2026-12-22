@@ -1257,11 +1257,23 @@ Respond ONLY with valid JSON.`
         const from = getHdr('From')
         const to = getHdr('To')
         const subject = getHdr('Subject') || '(No Subject)'
+        const autoSubmitted = getHdr('Auto-Submitted').toLowerCase()
+        const precedence = getHdr('Precedence').toLowerCase()
         const fromEmailMatch = from.match(/<([^>]+)>/)
         const cleanFrom = (fromEmailMatch ? fromEmailMatch[1] : from).trim().toLowerCase()
 
         if (!cleanFrom || (selfEmail && cleanFrom === selfEmail)) continue
-        // Skip automated Google/Mailer-Daemon bounces if desired? Keep real users
+
+        const isAutomatedSender =
+          /^(no-?reply|noreply|mailer-daemon|postmaster|bounce|notifications?)@/i.test(cleanFrom) ||
+          (autoSubmitted && autoSubmitted !== 'no') ||
+          ['bulk', 'list', 'junk'].includes(precedence)
+
+        const internalMs = Number(detail.internalDate || 0)
+        const isUnread = Array.isArray(detail.labelIds) && detail.labelIds.includes('UNREAD')
+        const isRecent = internalMs > 0 && Date.now() - internalMs <= 30 * 60 * 1000
+        const skipAutoReply = isAutomatedSender || !isUnread || !isRecent
+
         const { text, html } = this.decodeGmailBody(detail.payload)
         await this.processIncomingEmail({
           from,
@@ -1271,6 +1283,7 @@ Respond ONLY with valid JSON.`
           html,
           messageId: ref.id,
           provider: 'gmail',
+          skipAutoReply,
         })
         knownIds.add(ref.id)
         synced++
@@ -1290,7 +1303,7 @@ Respond ONLY with valid JSON.`
    * Main processor for incoming emails from webhooks or simulation
    * Fully integrates into Conversations thread and respects Agent Takeover!
    */
-  async processIncomingEmail({ from, to, subject, text, html, messageId, provider = 'webhook' }) {
+  async processIncomingEmail({ from, to, subject, text, html, messageId, provider = 'webhook', skipAutoReply = false }) {
     console.log(`\n========================================`)
     console.log(`[EmailService] Incoming Email from: ${from}`)
     console.log(`Subject: ${subject}`)
@@ -1391,11 +1404,11 @@ Respond ONLY with valid JSON.`
       }
     }
 
-    // 5. If AI Auto-Reply is enabled and NOT taken over:
+    // 5. If AI Auto-Reply is enabled and NOT taken over (and not skipped for old/automated mail):
     let aiReplyText = null
     let autoReplyResult = null
 
-    if (config.aiEnabled) {
+    if (config.aiEnabled && !skipAutoReply) {
       console.log('[EmailService] AI Auto-Reply active: generating response...')
       aiReplyText = await this.generateAIReply({
         from: cleanEmail,
@@ -1410,7 +1423,7 @@ Respond ONLY with valid JSON.`
           to: cleanEmail,
           subject: replySubject,
           text: aiReplyText,
-          html: `<p>${aiReplyText.replace(/\n/g, '<br/>')}</p>`,
+          html: `<div style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.6; color: #1e293b;">${aiReplyText.replace(/\n/g, '<br/>')}</div>`,
           inReplyTo: messageId
         })
 
