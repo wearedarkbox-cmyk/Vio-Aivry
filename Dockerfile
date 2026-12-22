@@ -4,7 +4,7 @@
 FROM node:22-bookworm-slim AS ui-builder
 WORKDIR /ui
 COPY app/package.json app/package-lock.json ./
-RUN npm ci
+RUN npm ci || npm install
 COPY app/ ./
 
 ARG NEXT_PUBLIC_SUPABASE_URL=https://iemhtndbcohncottnpzk.supabase.co
