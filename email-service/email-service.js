@@ -318,17 +318,37 @@ class EmailService {
       throw new Error(`Failed to refresh Gmail access token: ${JSON.stringify(tokenData)}`)
     }
 
-    // Build RFC 2822 email message
+    // Build RFC 2822 multipart/alternative email (plain text + HTML) for better deliverability
+    const plainText = text || (html ? html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : '')
+    const htmlBody = html || `<p>${plainText.replace(/\n/g, '<br/>')}</p>`
+    const boundary = `vio_alt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+
     const messageLines = [
       `To: ${to}`,
       `Subject: =?utf-8?B?${Buffer.from(subject).toString('base64')}?=`,
+      `Date: ${new Date().toUTCString()}`,
       'MIME-Version: 1.0',
-      'Content-Type: text/html; charset=utf-8',
-      'Content-Transfer-Encoding: base64'
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
     ]
     if (replyTo) messageLines.push(`Reply-To: ${replyTo}`)
     if (inReplyTo) messageLines.push(`In-Reply-To: ${inReplyTo}`, `References: ${inReplyTo}`)
-    messageLines.push('', Buffer.from(html || text || '').toString('base64'))
+
+    messageLines.push(
+      '',
+      `--${boundary}`,
+      'Content-Type: text/plain; charset="utf-8"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(plainText, 'utf8').toString('base64'),
+      '',
+      `--${boundary}`,
+      'Content-Type: text/html; charset="utf-8"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(htmlBody, 'utf8').toString('base64'),
+      '',
+      `--${boundary}--`
+    )
 
     const rawMessage = messageLines.join('\r\n')
     const encodedMessage = Buffer.from(rawMessage)
@@ -478,7 +498,7 @@ class EmailService {
           subject: personalizedSubject,
           text: personalizedBody,
           html: `<div style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.6; color: #1e293b;">${personalizedBody.replace(/\n/g, '<br/>')}</div>`,
-          replyTo: from || config.smtpFrom
+          replyTo: from || (config.provider === 'gmail' ? undefined : config.smtpFrom)
         })
 
         broadcastRecord.sentCount++
