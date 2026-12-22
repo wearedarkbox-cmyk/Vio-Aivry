@@ -1,0 +1,457 @@
+/* Hallmark · shape: app screen · theme: Vio (own brand) · Aivry indigo band, cool pale ground, Satoshi · type: one sans family · motion: transform and opacity only */
+/* critique: hierarchy 4 · restraint 5 · consistency 5 · states 4 */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(html[data-mode="dark"] *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-satoshi), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-satoshi), ui-sans-serif, system-ui, sans-serif;
+  /* Codes, keys and IDs are set in the same family with lining figures. */
+  --font-mono: var(--font-satoshi), ui-sans-serif, system-ui, sans-serif;
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-waiting: var(--waiting);
+  --color-waiting-soft: var(--waiting-soft);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-card-2: var(--card-2);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-2: var(--primary-soft-2);
+  --color-bubble-out: var(--bubble-out);
+  --color-bubble-out-foreground: var(--bubble-out-foreground);
+  --color-thread: var(--thread);
+
+  /* Two weights only: regular text and medium emphasis. */
+  --font-weight-semibold: 500;
+  --font-weight-bold: 500;
+  --font-weight-extrabold: 500;
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9063rem;
+  --text-sm--line-height: 1.3125rem;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 14px;
+  --radius-3xl: 16px;
+  --radius-4xl: 18px;
+
+  /* Panels are drawn with hairlines. Only things that float cast a shadow. */
+  --shadow-2xs: none;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: var(--float);
+  --shadow-lg: var(--float);
+  --shadow-xl: var(--float);
+  --shadow-2xl: var(--float);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Status hues. Every coloured label in the app resolves to one of these
+   * four families, so a red, an amber or a blue is the same everywhere. */
+  --color-red-200: var(--bad-text);
+  --color-red-300: var(--bad-text);
+  --color-red-400: var(--bad-text);
+  --color-red-500: var(--bad);
+  --color-red-600: var(--bad);
+  --color-red-700: var(--bad-text);
+  --color-red-900: var(--bad);
+  --color-red-950: var(--bad);
+  --color-rose-300: var(--bad-text);
+  --color-rose-400: var(--bad-text);
+  --color-rose-500: var(--bad);
+  --color-rose-600: var(--bad);
+  --color-amber-100: var(--wait-text);
+  --color-amber-200: var(--wait-text);
+  --color-amber-300: var(--wait-text);
+  --color-amber-400: var(--wait-text);
+  --color-amber-500: var(--wait);
+  --color-amber-600: var(--wait-text);
+  --color-amber-700: var(--wait-text);
+  --color-amber-950: var(--wait);
+  --color-yellow-400: var(--wait-text);
+  --color-yellow-500: var(--wait);
+  --color-yellow-600: var(--wait-text);
+  --color-orange-400: var(--wait-text);
+  --color-orange-500: var(--wait);
+  --color-orange-600: var(--wait-text);
+  --color-emerald-200: var(--good-text);
+  --color-emerald-300: var(--good-text);
+  --color-emerald-400: var(--good-text);
+  --color-emerald-500: var(--good);
+  --color-emerald-600: var(--good-text);
+  --color-emerald-700: var(--good-text);
+  --color-emerald-950: var(--good);
+  --color-green-400: var(--good-text);
+  --color-green-500: var(--good);
+  --color-green-600: var(--good-text);
+  --color-teal-300: var(--good-text);
+  --color-teal-400: var(--good-text);
+  --color-teal-500: var(--good);
+  --color-teal-600: var(--good-text);
+  --color-blue-300: var(--info-text);
+  --color-blue-400: var(--info-text);
+  --color-blue-500: var(--info);
+  --color-blue-600: var(--info-text);
+  --color-sky-300: var(--info-text);
+  --color-sky-400: var(--info-text);
+  --color-cyan-300: var(--info-text);
+  --color-cyan-400: var(--info-text);
+  --color-cyan-500: var(--info);
+  --color-indigo-400: var(--info-text);
+  --color-indigo-500: var(--info);
+  --color-violet-300: var(--info-text);
+  --color-violet-400: var(--info-text);
+  --color-violet-500: var(--info);
+  --color-violet-600: var(--info-text);
+  --color-purple-300: var(--info-text);
+  --color-purple-400: var(--info-text);
+  --color-purple-500: var(--info);
+  --color-purple-600: var(--info-text);
+  --color-fuchsia-400: var(--info-text);
+  --color-fuchsia-500: var(--info);
+  --color-pink-300: var(--info-text);
+  --color-pink-400: var(--info-text);
+  --color-pink-500: var(--info);
+}
+
+/* ------------------------------------------------------------
+ * Theming has two independent parts, as before:
+ *   data-mode   light | dark     neutral surfaces
+ *   data-theme  aivry | …      the accent and the sidebar band
+ * The boot script in layout.tsx replays the saved choice.
+ * ------------------------------------------------------------ */
+
+:root,
+html[data-mode="light"] {
+  color-scheme: light;
+  --background: #eff2f8;
+  --foreground: #141a2e;
+  --card: #ffffff;
+  --card-2: #f6f8fc;
+  --card-foreground: #141a2e;
+  --popover: #ffffff;
+  --popover-foreground: #141a2e;
+  --secondary: #e3e8f2;
+  --secondary-foreground: #141a2e;
+  --muted: #eaeef6;
+  --muted-foreground: #535d75;
+  --accent: #e4eaf6;
+  --accent-foreground: #141a2e;
+  --destructive: #b3261e;
+  --border: #dbe1ed;
+  --input: #b6c0d4;
+  --radius: 0.5rem;
+  --float: 0 1px 2px rgb(20 26 46 / 0.06), 0 12px 32px -8px rgb(20 26 46 / 0.18);
+  --scrim: rgb(14 18 38 / 0.4);
+  --menu-shadow: rgb(20 26 46 / 0.14);
+
+  --good: #0a7f5b;
+  --good-text: #096548;
+  --wait: #c2742a;
+  --wait-text: #8a4b0f;
+  --bad: #b3261e;
+  --bad-text: #a1211a;
+  --info: #1786cb;
+  --info-text: #0f5f94;
+  --waiting: #8a4b0f;
+  --waiting-soft: #fbf0e0;
+
+  --chart-2: #c2742a;
+  --chart-3: #1786cb;
+  --chart-4: #8790a5;
+  --chart-5: #c6cddb;
+
+  --thread: #e6ebf5;
+  --bubble-out: #d5e3f7;
+  --bubble-out-foreground: #14234a;
+}
+
+html[data-mode="dark"] {
+  color-scheme: dark;
+  --background: #0e1220;
+  --foreground: #e9edf7;
+  --card: #161c2e;
+  --card-2: #1c2338;
+  --card-foreground: #e9edf7;
+  --popover: #1c2338;
+  --popover-foreground: #e9edf7;
+  --secondary: #262f49;
+  --secondary-foreground: #e9edf7;
+  --muted: #1f273e;
+  --muted-foreground: #a0aac3;
+  --accent: #29334f;
+  --accent-foreground: #e9edf7;
+  --destructive: #f0857b;
+  --border: #29324b;
+  --input: #44506e;
+  --float: 0 1px 2px rgb(0 0 0 / 0.4), 0 16px 40px -8px rgb(0 0 0 / 0.6);
+  --scrim: rgb(4 6 14 / 0.64);
+  --menu-shadow: rgb(0 0 0 / 0.5);
+
+  --good: #3fa67f;
+  --good-text: #6cc9a4;
+  --wait: #c98238;
+  --wait-text: #e6b079;
+  --bad: #d9594e;
+  --bad-text: #f2958c;
+  --info: #3a9fdd;
+  --info-text: #8fcdf2;
+  --waiting: #e6b079;
+  --waiting-soft: #33271a;
+
+  --chart-2: #c98238;
+  --chart-3: #3a9fdd;
+  --chart-4: #737d95;
+  --chart-5: #3b4660;
+
+  --thread: #121728;
+  --bubble-out: #24407a;
+  --bubble-out-foreground: #eef3fd;
+}
+
+/* Accent: light mode */
+:root,
+html[data-theme="aivry"] {
+  /* From the Aivry logo: indigo, blue and sky, used as flat colours. */
+  --primary: #2e5eb2;
+  --primary-foreground: #ffffff;
+  --primary-hover: #254d93;
+  --primary-soft: #e2eaf7;
+  --primary-soft-2: #cfdcf1;
+  --chart-1: #2e5eb2;
+  --sidebar: #2b2c75;
+  --brand-mark: #3a3c94;
+}
+html[data-theme="emerald"] {
+  --primary: #0d4a38;
+  --primary-foreground: #ffffff;
+  --primary-hover: #0a3a2c;
+  --primary-soft: #e2ece6;
+  --primary-soft-2: #d2e2d9;
+  --chart-1: #0a7f5b;
+  --sidebar: #0d4a38;
+}
+html[data-theme="amber"] {
+  --primary: #9a4f08;
+  --primary-foreground: #ffffff;
+  --primary-hover: #7f4106;
+  --primary-soft: #f8ecdc;
+  --primary-soft-2: #f1dfc6;
+  --chart-1: #9a4f08;
+  --sidebar: #4f2c0c;
+}
+html[data-theme="rose"] {
+  --primary: #b51c42;
+  --primary-foreground: #ffffff;
+  --primary-hover: #961636;
+  --primary-soft: #f9e6ea;
+  --primary-soft-2: #f3d3db;
+  --chart-1: #b51c42;
+  --sidebar: #581528;
+}
+
+/* Accent: dark mode. Lighter steps so text and icons stay readable. */
+html[data-mode="dark"][data-theme="aivry"] {
+  --primary: #8fb2f0;
+  --primary-foreground: #0b1530;
+  --primary-hover: #a8c3f5;
+  --primary-soft: #212d4e;
+  --primary-soft-2: #2a3963;
+  --chart-1: #5b8ae0;
+  --sidebar: #1c1d4e;
+  --brand-mark: #2b2c75;
+}
+html[data-mode="dark"][data-theme="emerald"] {
+  --primary: #62c39d;
+  --primary-foreground: #06150f;
+  --primary-hover: #7bd1af;
+  --primary-soft: #1b3329;
+  --primary-soft-2: #234336;
+  --chart-1: #3fa67f;
+  --sidebar: #0a2e23;
+}
+html[data-mode="dark"][data-theme="amber"] {
+  --primary: #e9ae6c;
+  --primary-foreground: #231303;
+  --primary-hover: #f0bf88;
+  --primary-soft: #362817;
+  --primary-soft-2: #46341e;
+  --chart-1: #c98238;
+  --sidebar: #33200c;
+}
+html[data-mode="dark"][data-theme="rose"] {
+  --primary: #f094a8;
+  --primary-foreground: #2c0510;
+  --primary-hover: #f5abbb;
+  --primary-soft: #3a1c25;
+  --primary-soft-2: #4b2430;
+  --chart-1: #dd5f7c;
+  --sidebar: #381019;
+}
+
+:root,
+html[data-theme] {
+  --ring: var(--primary);
+  --sidebar-foreground: #f4f6fc;
+  --sidebar-muted: rgb(244 246 252 / 0.78);
+  --sidebar-accent: rgb(255 255 255 / 0.13);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: var(--sidebar);
+  --sidebar-border: rgb(255 255 255 / 0.14);
+  --sidebar-ring: #ffffff;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body {
+    overflow-x: clip;
+  }
+  html[data-repaint] *,
+  html[data-repaint] *::before,
+  html[data-repaint] *::after {
+    transition: none !important;
+  }
+  html {
+    @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "ss01" 0;
+    text-rendering: optimizeLegibility;
+    /* A long word or link wraps instead of running over its neighbour. */
+    overflow-wrap: break-word;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+  h1 {
+    letter-spacing: -0.018em;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary {
+    cursor: pointer;
+  }
+  ::selection {
+    background: var(--primary-soft-2);
+    color: var(--foreground);
+  }
+}
+
+/* Content enters once, small and quick. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@utility animate-rise {
+  animation: rise 260ms var(--ease-out) backwards;
+}
+
+/* Quiet scrollbars for the panes that scroll inside the app. */
+/* One title style for every page. */
+@utility page-title {
+  font-size: clamp(1.625rem, 1.35rem + 0.9vw, 2.125rem);
+  line-height: 1.15;
+  font-weight: 300;
+  letter-spacing: -0.022em;
+}
+@utility scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* 32–40px controls keep a 44px touch target on phones. */
+@utility touch-target {
+  position: relative;
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 50% auto auto 50%;
+      min-width: 44px;
+      min-height: 44px;
+      width: 100%;
+      height: 100%;
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  /* A stopped spinner looks broken, so loading marks keep turning slowly. */
+  .animate-spin {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
