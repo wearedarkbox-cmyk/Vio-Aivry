@@ -402,7 +402,7 @@ class EmailService {
    * Bulk Personalized Email Broadcast
    * Replaces variables: {{name}}, {{first_name}}, {{company}}, {{email}}, {{phone}}
    */
-  async sendBulkPersonalizedEmail({ campaignName, subject, bodyTemplate, recipients = [], from = null }) {
+  async sendBulkPersonalizedEmail({ campaignName, subject, bodyTemplate, recipients = [], from = null, delayMs = 0 }) {
     if (!recipients || recipients.length === 0) {
       throw new Error('No recipients provided for broadcast.')
     }
@@ -410,13 +410,31 @@ class EmailService {
       throw new Error('Subject and bodyTemplate are required.')
     }
 
+    // Deduplicate recipients by normalized email while preserving order
+    const seenEmails = new Set()
+    const uniqueRecipients = []
+    for (const r of recipients) {
+      const email = r?.email ? String(r.email).trim() : ''
+      const key = email.toLowerCase()
+      if (!email || seenEmails.has(key)) continue
+      seenEmails.add(key)
+      uniqueRecipients.push({ ...r, email })
+    }
+
+    if (uniqueRecipients.length === 0) {
+      throw new Error('No valid email addresses provided for broadcast.')
+    }
+
+    const paceMs = Math.max(0, Math.min(Number(delayMs) || 0, 10000))
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
     const campaignId = 'email_camp_' + Date.now()
     const broadcastRecord = {
       id: campaignId,
       name: campaignName || 'Email Broadcast ' + new Date().toLocaleDateString(),
       subject,
       bodyTemplate,
-      totalCount: recipients.length,
+      totalCount: uniqueRecipients.length,
       sentCount: 0,
       failedCount: 0,
       status: 'sending',
@@ -428,19 +446,16 @@ class EmailService {
     const config = this.getConfig()
 
     // Execute sending
-    for (let i = 0; i < recipients.length; i++) {
-      const r = recipients[i]
-      const toEmail = r.email ? r.email.trim() : ''
-      if (!toEmail) {
-        broadcastRecord.failedCount++
-        broadcastRecord.errors.push({ email: 'empty', error: 'No email address provided' })
-        continue
-      }
+    for (let i = 0; i < uniqueRecipients.length; i++) {
+      const r = uniqueRecipients[i]
+      const toEmail = r.email
 
-      const fullName = r.name || r.full_name || 'Customer'
-      const firstName = fullName.split(' ')[0] || fullName
-      const company = r.company || ''
-      const phone = r.phone || ''
+      const rawName = (r.name || r.full_name || '').trim()
+      const hasRealName = rawName && rawName.toLowerCase() !== toEmail.toLowerCase()
+      const fullName = hasRealName ? rawName : 'there'
+      const firstName = hasRealName ? (rawName.split(/\s+/)[0] || rawName) : 'there'
+      const company = (r.company || '').trim()
+      const phone = (r.phone || '').trim()
 
       // Replace variables in subject and body
       const personalizedSubject = subject
@@ -473,6 +488,10 @@ class EmailService {
         broadcastRecord.failedCount++
         broadcastRecord.errors.push({ email: toEmail, error: err.message })
         broadcastRecord.recipients.push({ email: toEmail, name: fullName, status: 'failed', error: err.message })
+      }
+
+      if (paceMs > 0 && i < uniqueRecipients.length - 1) {
+        await sleep(paceMs)
       }
     }
 
