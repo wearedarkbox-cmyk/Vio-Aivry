@@ -16,7 +16,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Copy, Loader2, MessageCircle } from "@/components/icons";
+import { Copy, Loader2, Mail, MessageCircle } from "@/components/icons";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -67,6 +67,7 @@ interface CreatedInvite {
   /** Snapshotted at creation time so a later account rename can't
    *  retroactively change the wa.me message text on the result step. */
   accountName: string;
+  emailedTo?: string | null;
 }
 
 export function InviteMemberDialog({
@@ -80,6 +81,7 @@ export function InviteMemberDialog({
   const [role, setRole] = useState<InviteRole>("agent");
   const [expiry, setExpiry] = useState<string>("7");
   const [label, setLabel] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<CreatedInvite | null>(null);
 
@@ -87,6 +89,7 @@ export function InviteMemberDialog({
     setRole("agent");
     setExpiry("7");
     setLabel("");
+    setInviteEmail("");
     setResult(null);
     setSubmitting(false);
   }
@@ -126,16 +129,50 @@ export function InviteMemberDialog({
         expiresInDays: number;
       };
 
+      const accountName = account?.name ?? "our Vio CRM account";
+      const trimmedEmail = inviteEmail.trim();
+      let emailedTo: string | null = null;
+
+      if (trimmedEmail) {
+        try {
+          const emailRes = await fetch("/api/email/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: trimmedEmail,
+              subject: `You're invited to join ${accountName} on Vio CRM`,
+              text: `Hi,\n\nYou have been invited to join ${accountName} as ${role} on Vio CRM.\n\nAccept your invitation here (valid for ${data.expiresInDays} day(s)):\n${data.url}\n`,
+              html: `<div style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.6; color: #1e293b;">
+                <p>Hi,</p>
+                <p>You have been invited to join <strong>${accountName}</strong> as <strong>${role}</strong> on Vio CRM.</p>
+                <p><a href="${data.url}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">Accept invitation</a></p>
+                <p style="font-size:13px;color:#64748b;">Or copy this link (valid for ${data.expiresInDays} day(s)):<br/>${data.url}</p>
+              </div>`,
+            }),
+          });
+          if (emailRes.ok) {
+            emailedTo = trimmedEmail;
+            toast.success(`Invitation email sent to ${trimmedEmail}`);
+          } else {
+            const errData = await emailRes.json().catch(() => ({}));
+            toast.warning(
+              errData.error ||
+                "Invite link created, but sending the email failed. Copy the link below to share manually.",
+            );
+          }
+        } catch {
+          toast.warning(
+            "Invite link created, but could not send the email. Copy the link below to share manually.",
+          );
+        }
+      }
+
       setResult({
         url: data.url,
         role,
         expiresInDays: data.expiresInDays,
-        // Snapshot the account name into the result so the wa.me
-        // share message has team context. Falls back to a generic
-        // string if `account` hasn't loaded yet (shouldn't happen
-        // — the dialog requires admin+ which requires a loaded
-        // profile — but stay safe).
-        accountName: account?.name ?? "our wacrm account",
+        accountName,
+        emailedTo,
       });
       onCreated();
     } catch (err) {
@@ -220,6 +257,15 @@ export function InviteMemberDialog({
                 </Button>
               </div>
 
+              {result.emailedTo && (
+                <div className="flex items-center gap-2 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
+                  <Mail className="size-4 shrink-0" />
+                  <span>
+                    Invitation email sent to <strong>{result.emailedTo}</strong>
+                  </span>
+                </div>
+              )}
+
               <div className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
                 <strong className="font-medium text-amber-100">
                   {t("saveLinkNow")}
@@ -297,6 +343,25 @@ export function InviteMemberDialog({
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>
+                  Teammate email{" "}
+                  <span className="text-xs text-muted-foreground">
+                    {t("optional")}
+                  </span>
+                </Label>
+                <Input
+                  aria-label="Teammate email"
+                  placeholder="teammate@company.com"
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                />
+                <p className="text-sm text-muted-foreground">
+                  If provided, Vio will email the invite link automatically.
+                </p>
               </div>
 
               <div className="space-y-2">
