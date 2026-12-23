@@ -25,6 +25,7 @@ import { initialsOf } from "@/components/kokonutui/account-menu";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, MailX, Plus, Trash2 } from "@/components/icons";
+import { createClient } from "@/lib/supabase/client";
 
 import {
   Avatar,
@@ -133,9 +134,39 @@ export function MembersTab() {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [removingMember, setRemovingMember] = useState<Member | null>(null);
+  const [transferMember, setTransferMember] = useState<Member | null>(null);
   const [pendingMemberAction, setPendingMemberAction] = useState<string | null>(
     null,
   );
+
+  const isCurrentUserOwner = members.some(
+    (m) => m.user_id === user?.id && m.role === "owner",
+  );
+
+  async function handleTransferOwnership() {
+    if (!transferMember) return;
+    setPendingMemberAction(transferMember.user_id);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("transfer_account_ownership", {
+        p_new_owner_user_id: transferMember.user_id,
+      });
+      if (error) {
+        toast.error(error.message || "Could not transfer ownership");
+        return;
+      }
+      toast.success(
+        `Ownership transferred to ${transferMember.full_name || transferMember.email}`,
+      );
+      setTransferMember(null);
+      await loadEverything();
+      window.location.reload();
+    } catch {
+      toast.error("Could not transfer ownership");
+    } finally {
+      setPendingMemberAction(null);
+    }
+  }
 
   const loadEverything = useCallback(async () => {
     try {
@@ -443,6 +474,18 @@ export function MembersTab() {
                       </SettingsChip>
                     )}
 
+                    {/* Transfer ownership — current owner only, on non-self rows */}
+                    {isCurrentUserOwner && !isOwnerRow && !isSelf && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setTransferMember(member)}
+                        disabled={isBusy}
+                      >
+                        Make owner
+                      </Button>
+                    )}
+
                     {/* Remove. Admins only, never the owner and never yourself. */}
                     {canManageMembers && !isOwnerRow && !isSelf && (
                       <Button
@@ -547,6 +590,49 @@ export function MembersTab() {
         onOpenChange={setInviteOpen}
         onCreated={loadEverything}
       />
+
+      <Dialog
+        open={transferMember !== null}
+        onOpenChange={(open) => {
+          if (!open) setTransferMember(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Transfer account ownership</DialogTitle>
+            <DialogDescription>
+              Make{" "}
+              <strong>
+                {transferMember?.full_name || transferMember?.email || "this member"}
+              </strong>{" "}
+              the new account owner? Your own role will change to{" "}
+              <strong>Admin</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setTransferMember(null)}
+              disabled={!!pendingMemberAction}
+            >
+              {t("cancel")}
+            </Button>
+            <Button
+              onClick={handleTransferOwnership}
+              disabled={!!pendingMemberAction}
+            >
+              {pendingMemberAction ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Transferring...
+                </>
+              ) : (
+                "Transfer ownership"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={removingMember !== null}
