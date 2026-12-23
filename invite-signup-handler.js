@@ -1,5 +1,33 @@
 const crypto = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
+const { createServerClient } = require('@supabase/ssr');
+
+function parseCookies(cookieHeader) {
+  const list = [];
+  if (!cookieHeader) return list;
+  for (const pair of cookieHeader.split(';')) {
+    const idx = pair.indexOf('=');
+    if (idx === -1) continue;
+    const name = pair.slice(0, idx).trim();
+    const value = pair.slice(idx + 1).trim();
+    if (name) list.push({ name, value });
+  }
+  return list;
+}
+
+function getSupabaseUserClient(req) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) return null;
+  return createServerClient(url, anonKey, {
+    cookies: {
+      getAll() {
+        return parseCookies(req.headers.cookie);
+      },
+      setAll() {},
+    },
+  });
+}
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -42,8 +70,78 @@ function readJsonBody(req, maxBytes = 64 * 1024) {
   });
 }
 
+async function handleRemoveMember(req, res, targetUserId) {
+  try {
+    const userClient = getSupabaseUserClient(req);
+    const db = getSupabaseAdmin();
+    if (!userClient || !db) {
+      sendJson(res, 500, { error: 'Server auth is not configured.' });
+      return true;
+    }
+
+    const { data: { user }, error: authErr } = await userClient.auth.getUser();
+    if (authErr || !user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+
+    if (targetUserId === user.id) {
+      sendJson(res, 400, { error: 'Cannot remove yourself.' });
+      return true;
+    }
+
+    const [{ data: caller }, { data: target }] = await Promise.all([
+      db.from('profiles').select('account_id, account_role').eq('user_id', user.id).maybeSingle(),
+      db.from('profiles').select('account_id, account_role').eq('user_id', targetUserId).maybeSingle(),
+    ]);
+
+    if (!caller || !['owner', 'admin'].includes(caller.account_role)) {
+      sendJson(res, 403, { error: 'Admin or Owner permission required.' });
+      return true;
+    }
+    if (!target || target.account_id !== caller.account_id) {
+      sendJson(res, 404, { error: 'Member not found in your account.' });
+      return true;
+    }
+    if (target.account_role === 'owner') {
+      sendJson(res, 400, { error: 'Cannot remove the account owner.' });
+      return true;
+    }
+
+    // Delete member's profile and auth user so their session is immediately revoked on refresh
+    await db.from('profiles').delete().eq('user_id', targetUserId);
+    const { data: ownedAccounts } = await db
+      .from('accounts')
+      .select('id')
+      .eq('owner_user_id', targetUserId);
+    for (const acc of ownedAccounts || []) {
+      if (acc.id !== caller.account_id) {
+        await db.from('accounts').delete().eq('id', acc.id);
+      }
+    }
+
+    const { error: delErr } = await db.auth.admin.deleteUser(targetUserId);
+    if (delErr) {
+      sendJson(res, 500, { error: delErr.message || 'Failed to delete member user.' });
+      return true;
+    }
+
+    sendJson(res, 200, { ok: true, removedUserId: targetUserId });
+    return true;
+  } catch (err) {
+    sendJson(res, 500, { error: err?.message || 'Failed to remove member.' });
+    return true;
+  }
+}
+
 async function handle(req, res) {
   const parsedPath = (req.url || '/').split('?')[0];
+
+  const removeMatch = parsedPath.match(/^\/api\/account\/members\/([^/]+)$/);
+  if (removeMatch && req.method === 'DELETE') {
+    return handleRemoveMember(req, res, decodeURIComponent(removeMatch[1]));
+  }
+
   const match = parsedPath.match(/^\/api\/invitations\/([^/]+)\/signup$/);
   if (!match || req.method !== 'POST') return false;
 

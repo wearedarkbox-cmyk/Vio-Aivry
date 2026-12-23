@@ -85,8 +85,11 @@ http.createServer = function (requestListener) {
       return whatsappHandler.handle(req, res, requestListener)
     }
 
-    // 3c. Intercept invite onboarding signup (auto-confirms valid invitees)
-    if (req.method === 'POST' && /^\/api\/invitations\/[^/]+\/signup$/.test(parsedPath)) {
+    // 3c. Intercept invite onboarding signup & member removal (revokes session)
+    if (
+      (req.method === 'POST' && /^\/api\/invitations\/[^/]+\/signup$/.test(parsedPath)) ||
+      (req.method === 'DELETE' && /^\/api\/account\/members\/[^/]+$/.test(parsedPath))
+    ) {
       return inviteSignupHandler.handle(req, res)
     }
 
