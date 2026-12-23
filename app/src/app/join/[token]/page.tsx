@@ -22,9 +22,9 @@
 // this page after email verification.
 // ============================================================
 
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, type FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   AlertTriangle,
@@ -33,7 +33,14 @@ import {
 } from '@/components/icons';
 
 import { Button, buttonVariants } from '@/components/ui/button';
-import { AuthHeading } from '@/components/auth/auth-frame';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  AuthError,
+  AuthHeading,
+  authErrorText,
+} from '@/components/auth/auth-frame';
+import { PasswordInput } from '@/components/auth/password-input';
 import {
   Dialog,
   DialogContent,
@@ -82,8 +89,19 @@ const FAIL_COPY: Record<PeekFail['reason'], { title: string; body: string }> = {
 };
 
 export default function JoinPage() {
+  return (
+    <Suspense fallback={null}>
+      <JoinPageInner />
+    </Suspense>
+  );
+}
+
+function JoinPageInner() {
   const params = useParams<{ token: string }>();
+  const searchParams = useSearchParams();
   const token = params?.token;
+  const prefilledEmail = searchParams.get('email') ?? '';
+  const prefilledName = searchParams.get('name') ?? '';
 
   const [peek, setPeek] = useState<PeekResult | null>(null);
   // Local auth probe — the AuthProvider lives inside the (dashboard)
@@ -99,6 +117,23 @@ export default function JoinPage() {
   // step. Surface a blocking modal that walks them through it.
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+
+  // Inline onboarding form state for signed-out invitees
+  const [fullName, setFullName] = useState(prefilledName);
+  const [email, setEmail] = useState(prefilledEmail);
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [signupError, setSignupError] = useState<string | null>(null);
+  const [creatingAccount, setCreatingAccount] = useState(false);
+  const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
+
+  useEffect(() => {
+    if (prefilledName && !fullName) setFullName(prefilledName);
+  }, [prefilledName, fullName]);
+
+  useEffect(() => {
+    if (prefilledEmail && !email) setEmail(prefilledEmail);
+  }, [prefilledEmail, email]);
 
   // Extracted so the "Try again" button on the server_error card
   // can re-run the same logic without remounting the component.
@@ -364,14 +399,147 @@ export default function JoinPage() {
     );
   }
 
-  // ----- Not authed: prompt to sign up or sign in -----
+  async function handleJoinSignup(e: FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setSignupError(null);
+
+    if (password !== confirmPassword) {
+      setSignupError('Passwords do not match.');
+      return;
+    }
+    if (password.length < 6) {
+      setSignupError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setCreatingAccount(true);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: { full_name: fullName.trim() },
+          emailRedirectTo: window.location.href,
+        },
+      });
+
+      if (error) {
+        setSignupError(authErrorText(error));
+        return;
+      }
+
+      if (data.session) {
+        // Auto-confirmed (Confirm email is OFF): immediately redeem invite & enter dashboard
+        setAuthedUserId(data.session.user.id);
+        await handleAccept();
+        return;
+      }
+
+      // Email confirmation required by Supabase Auth settings
+      setNeedsEmailConfirm(true);
+    } catch (err) {
+      setSignupError(authErrorText(err));
+    } finally {
+      setCreatingAccount(false);
+    }
+  }
+
+  // ----- Not authed: inline account setup + password creation -----
+  if (needsEmailConfirm) {
+    return (
+      <div>
+        <AuthHeading title="Check your email">
+          We sent a confirmation link to{' '}
+          <span className="font-medium text-foreground">{email}</span>. Open
+          it to finish joining{' '}
+          <span className="font-medium text-foreground">
+            {peek.account_name}
+          </span>
+          .
+        </AuthHeading>
+        <Link
+          href={`/login?invite=${encodeURIComponent(token!)}`}
+          className={buttonVariants({ variant: 'outline', className: 'h-11 w-full' })}
+        >
+          Back to sign in
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div>
       {inviteHeader}
-      <div className="flex flex-col gap-2">
-        <Link href={`/signup?invite=${encodeURIComponent(token!)}`} className={buttonVariants({ className: "h-11 w-full" })}>Create account &amp; join</Link>
-        <Link href={`/login?invite=${encodeURIComponent(token!)}`} className={buttonVariants({ variant: "outline", className: "h-11 w-full" })}>I already have an account</Link>
-      </div>
+      <form onSubmit={handleJoinSignup} className="space-y-4">
+        {signupError && <AuthError>{signupError}</AuthError>}
+        <div className="space-y-2">
+          <Label htmlFor="join-name">Full name</Label>
+          <Input
+            id="join-name"
+            type="text"
+            placeholder="Your full name"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="join-email">Email</Label>
+          <Input
+            id="join-email"
+            type="email"
+            placeholder="you@company.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="join-password">Create password</Label>
+          <PasswordInput
+            id="join-password"
+            placeholder="At least 6 characters"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="join-confirm">Re-enter password</Label>
+          <PasswordInput
+            id="join-confirm"
+            placeholder="Re-enter your password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            required
+          />
+        </div>
+        <Button
+          type="submit"
+          disabled={creatingAccount || accepting}
+          className="h-11 w-full"
+        >
+          {creatingAccount || accepting ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              Joining {peek.account_name}…
+            </>
+          ) : (
+            'Create account & accept invitation'
+          )}
+        </Button>
+      </form>
+      <p className="mt-4 text-center text-sm text-muted-foreground">
+        Already have an account?{' '}
+        <Link
+          href={`/login?invite=${encodeURIComponent(token!)}`}
+          className="font-medium text-primary hover:underline"
+        >
+          Sign in
+        </Link>
+      </p>
     </div>
   );
 }

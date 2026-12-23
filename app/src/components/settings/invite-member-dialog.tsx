@@ -131,6 +131,12 @@ export function InviteMemberDialog({
 
       const accountName = account?.name ?? "our Vio CRM account";
       const trimmedEmail = inviteEmail.trim();
+      const query = new URLSearchParams();
+      if (trimmedEmail) query.set("email", trimmedEmail);
+      if (trimmedLabel) query.set("name", trimmedLabel);
+      const inviteUrl = query.toString()
+        ? `${data.url}?${query.toString()}`
+        : data.url;
       let emailedTo: string | null = null;
 
       if (trimmedEmail) {
@@ -141,12 +147,12 @@ export function InviteMemberDialog({
             body: JSON.stringify({
               to: trimmedEmail,
               subject: `You're invited to join ${accountName} on Vio CRM`,
-              text: `Hi,\n\nYou have been invited to join ${accountName} as ${role} on Vio CRM.\n\nAccept your invitation here (valid for ${data.expiresInDays} day(s)):\n${data.url}\n`,
+              text: `Hi${trimmedLabel ? ` ${trimmedLabel}` : ""},\n\nYou have been invited to join ${accountName} as ${role} on Vio CRM.\n\nAccept your invitation and set your password here (valid for ${data.expiresInDays} day(s)):\n${inviteUrl}\n`,
               html: `<div style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.6; color: #1e293b;">
-                <p>Hi,</p>
+                <p>Hi${trimmedLabel ? ` ${trimmedLabel}` : ""},</p>
                 <p>You have been invited to join <strong>${accountName}</strong> as <strong>${role}</strong> on Vio CRM.</p>
-                <p><a href="${data.url}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">Accept invitation</a></p>
-                <p style="font-size:13px;color:#64748b;">Or copy this link (valid for ${data.expiresInDays} day(s)):<br/>${data.url}</p>
+                <p><a href="${inviteUrl}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">Accept invitation</a></p>
+                <p style="font-size:13px;color:#64748b;">Or copy this link (valid for ${data.expiresInDays} day(s)):<br/>${inviteUrl}</p>
               </div>`,
             }),
           });
@@ -168,7 +174,7 @@ export function InviteMemberDialog({
       }
 
       setResult({
-        url: data.url,
+        url: inviteUrl,
         role,
         expiresInDays: data.expiresInDays,
         accountName,
