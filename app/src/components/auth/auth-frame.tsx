@@ -38,8 +38,11 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         </p>
         <Mark className="absolute -right-24 -bottom-24 -z-10 hidden h-[62%] text-[var(--brand-mark,var(--sidebar-accent))] lg:block" />
       </div>
-      <main className="flex items-start justify-center px-5 py-10 sm:px-10 sm:py-14 lg:items-center">
+      <main className="relative flex flex-col items-center justify-between px-5 py-10 sm:px-10 sm:py-14 lg:justify-center">
         <div className="w-full max-w-sm">{children}</div>
+        <p className="mt-10 w-full text-center text-xs text-muted-foreground lg:absolute lg:right-8 lg:bottom-6 lg:mt-0 lg:w-auto lg:text-right">
+          Product of Aivry, a brand of Adzura Media (OPC) Private Limited
+        </p>
       </main>
     </div>
   );
