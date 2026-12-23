@@ -38,7 +38,7 @@ RUN npm i next@16.2.6 --no-save
 COPY .next ./.next
 COPY public ./public
 COPY email-service ./email-service
-COPY auth-limit.js auth-pages.js automations-handler.js flows-handler.js whatsapp-handler.js server.js ./
+COPY auth-limit.js auth-pages.js automations-handler.js flows-handler.js invite-signup-handler.js whatsapp-handler.js server.js ./
 
 # Copy built new UI standalone bundle
 COPY --from=ui-builder /ui/public /app/ui/public

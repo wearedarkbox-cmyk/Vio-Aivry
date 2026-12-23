@@ -18,6 +18,7 @@ const authLimit = require('./auth-limit')
 const automationsHandler = require('./automations-handler')
 const flowsHandler = require('./flows-handler')
 const whatsappHandler = require('./whatsapp-handler')
+const inviteSignupHandler = require('./invite-signup-handler')
 
 // Scripts and styles injected into HTML responses
 const CACHE_VERSION = 'v=2.3.6_' + Date.now()
@@ -82,6 +83,11 @@ http.createServer = function (requestListener) {
       (parsedPath === '/api/whatsapp/config' && req.method === 'POST')
     ) {
       return whatsappHandler.handle(req, res, requestListener)
+    }
+
+    // 3c. Intercept invite onboarding signup (auto-confirms valid invitees)
+    if (req.method === 'POST' && /^\/api\/invitations\/[^/]+\/signup$/.test(parsedPath)) {
+      return inviteSignupHandler.handle(req, res)
     }
 
     // 4. Intercept /api/ai/autoreply/conv_* (Email conversation takeover toggle)

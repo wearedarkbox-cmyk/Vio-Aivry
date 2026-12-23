@@ -415,30 +415,44 @@ function JoinPageInner() {
 
     setCreatingAccount(true);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          data: { full_name: fullName.trim() },
-          emailRedirectTo: window.location.href,
+      const signupRes = await fetch(
+        `/api/invitations/${encodeURIComponent(token)}/signup`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: email.trim(),
+            password,
+            fullName: fullName.trim(),
+          }),
         },
-      });
+      );
+      const signupBody = (await signupRes.json().catch(() => ({}))) as {
+        error?: string;
+        alreadyExists?: boolean;
+      };
 
-      if (error) {
-        setSignupError(authErrorText(error));
+      if (!signupRes.ok) {
+        setSignupError(signupBody.error || 'Could not create account.');
         return;
       }
 
-      if (data.session) {
-        // Auto-confirmed (Confirm email is OFF): immediately redeem invite & enter dashboard
-        setAuthedUserId(data.session.user.id);
-        await handleAccept();
+      const supabase = createClient();
+      const { data: loginData, error: loginErr } =
+        await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+
+      if (loginErr || !loginData.session) {
+        setSignupError(
+          loginErr ? authErrorText(loginErr) : 'Account created, please sign in below.',
+        );
         return;
       }
 
-      // Email confirmation required by Supabase Auth settings
-      setNeedsEmailConfirm(true);
+      setAuthedUserId(loginData.session.user.id);
+      await handleAccept();
     } catch (err) {
       setSignupError(authErrorText(err));
     } finally {
